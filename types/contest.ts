@@ -1,5 +1,5 @@
 // Client-safe contest types shared by server and UI.
-export const PLATFORMS = ["LEETCODE", "CODEFORCES", "CODECHEF"] as const;
+export const PLATFORMS = ["LEETCODE", "CODEFORCES", "CODECHEF", "ATCODER", "DMOJ", "HACKERRANK", "KATTIS"] as const;
 export type PlatformId = (typeof PLATFORMS)[number];
 
 export type ContestPhase = "upcoming" | "ongoing" | "ended";

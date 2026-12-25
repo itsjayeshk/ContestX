@@ -1,0 +1,8 @@
+build/
+*.apk
+*.p12
+*.jks
+
+*.dpapi
+*.aab
+*.idsig

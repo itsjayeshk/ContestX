@@ -7,7 +7,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: { default: "ContestX: never miss a contest", template: "%s · ContestX" },
-  description: "One calendar for LeetCode, Codeforces and CodeChef contests, with automatic email, push and in-app reminders.",
+  description: "One calendar for LeetCode, Codeforces, CodeChef, AtCoder, DMOJ, HackerRank and Kattis contests, with automatic email, push and in-app reminders.",
   applicationName: "ContestX",
   manifest: "/manifest.webmanifest",
   icons: { icon: "/icon.svg" },

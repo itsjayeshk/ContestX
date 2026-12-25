@@ -72,7 +72,7 @@ export function ContestExplorer({ initialParams }: { initialParams: Record<strin
       {results.length === 0 ? (
         <EmptyState icon={<SearchX />} title={contests.length === 0 ? "No contests yet" : "Nothing matches these filters"}>
           {contests.length === 0 ? (
-            "Schedules appear here once the background worker has fetched them from LeetCode, Codeforces and CodeChef."
+            "Schedules appear here once the background worker has fetched them from LeetCode, Codeforces, CodeChef, AtCoder, DMOJ, HackerRank and Kattis."
           ) : (
             <div className="flex flex-col items-start gap-3">
               <span>Try a wider time range, another platform, or include past contests.</span>

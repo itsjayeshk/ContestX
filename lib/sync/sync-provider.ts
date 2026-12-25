@@ -1,4 +1,4 @@
-import type { PrismaClient } from "@/generated/prisma/client";
+import type { PrismaClient, Prisma } from "@/generated/prisma/client";
 import { logger } from "@/lib/logger";
 import { acquireLease, releaseLease } from "@/lib/lease";
 import type { ContestProvider, NormalizedContest } from "@/lib/providers/types";
@@ -65,12 +65,13 @@ export async function syncProvider(
       });
       const byId = new Map(existing.map((e) => [e.providerContestId, e]));
 
+      const inserts: Prisma.ContestCreateManyInput[] = [];
+      const unchanged: string[] = [];
       for (const c of contests) {
         const endTime = new Date(c.startTime.getTime() + c.durationSeconds * 1000);
         const prev = byId.get(c.providerContestId);
         if (!prev) {
-          await tx.contest.create({
-            data: {
+          inserts.push({
               platform,
               providerContestId: c.providerContestId,
               name: c.name,
@@ -84,7 +85,6 @@ export async function syncProvider(
               firstSeenAt: now,
               lastSeenAt: now,
               lastFetchedAt: now,
-            },
           });
           outcome.created++;
           continue;
@@ -98,6 +98,10 @@ export async function syncProvider(
           prev.division !== c.division ||
           prev.kind !== c.kind ||
           prev.state !== "SCHEDULED";
+        if (!fieldsChanged && prev.source === c.source) {
+          unchanged.push(prev.id);
+          continue;
+        }
         await tx.contest.update({
           where: { id: prev.id },
           data: {
@@ -124,6 +128,14 @@ export async function syncProvider(
         if (fieldsChanged) outcome.updated++;
       }
 
+      if (inserts.length) await tx.contest.createMany({ data: inserts });
+      if (unchanged.length) {
+        await tx.contest.updateMany({
+          where: { id: { in: unchanged } },
+          data: { missingCount: 0, lastSeenAt: now, lastFetchedAt: now },
+        });
+      }
+
       // Stale handling: only upcoming, real contests that the platform stopped listing.
       const upcomingKnown = await tx.contest.findMany({
         where: { platform, isSample: false, state: "SCHEDULED", startTime: { gt: now } },
@@ -132,9 +144,9 @@ export async function syncProvider(
       const listed = new Set(contests.map((c) => c.providerContestId));
       const missing = upcomingKnown.filter((c) => !listed.has(c.providerContestId));
 
-      if (contests.length === 0 && upcomingKnown.length > 0) {
+      if ((contests.length === 0 || result.skipped > 0) && upcomingKnown.length > 0) {
         // An empty answer while we know of upcoming contests is suspicious; never treat it as "no contests".
-        notes.push(`empty response while ${upcomingKnown.length} upcoming contest(s) are known; nothing removed`);
+        notes.push(`incomplete response while ${upcomingKnown.length} upcoming contest(s) are known; nothing removed`);
       } else {
         for (const m of missing) {
           const count = m.missingCount + 1;
@@ -149,7 +161,7 @@ export async function syncProvider(
           }
         }
       }
-    }, { timeout: 30_000 });
+    }, { timeout: 30_000, maxWait: 20_000 });
 
     outcome.status = notes.length ? "PARTIAL" : "SUCCESS";
     if (notes.length) outcome.error = notes.join("; ");
