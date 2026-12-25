@@ -1,3 +1,4 @@
+import { PLATFORMS } from "../../types/contest";
 import { expect, test, type Page } from "@playwright/test";
 
 function trackErrors(page: Page) {
@@ -109,5 +110,5 @@ test("health endpoint reports database status", async ({ request }) => {
   expect(res.status()).toBe(200);
   const body = await res.json();
   expect(body.database).toBe("ok");
-  expect(body.providers).toHaveLength(3);
+  expect(body.providers.map((p: { platform: string }) => p.platform).sort()).toEqual([...PLATFORMS].sort());
 });
