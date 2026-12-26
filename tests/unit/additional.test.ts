@@ -16,3 +16,9 @@ it("ignores hidden HackerRank rounds and rejects incomplete feeds", () => {
   expect(()=>extra("DMOJ",{data:{objects:[],has_more:true}})).toThrow();
   expect(()=>extra("ATCODER","<html>error</html>")).toThrow();
 });
+it("handles Kattis time-only starts across a local midnight and end-only past rounds", () => {
+  const page = '<table id="table-contests-ongoing"><tr><td><a href="/contests/today">Today</a></td><td data-col="start">00:30:00 CET</td><td data-col="length">02:00:00</td></tr></table>' +
+    '<table id="table-contests-past"><tr><td><a href="/contests/old">Old</a></td><td data-col="end">2026-12-24 20:00:00 CET</td><td data-col="length">01:00:00</td></tr></table>';
+  const result = extra("KATTIS",page,Date.parse("2026-12-24T23:45:00Z"));
+  expect(result.rows.map(c=>new Date(c.startTime).toISOString())).toEqual(["2026-12-24T23:30:00.000Z","2026-12-24T18:00:00.000Z"]);
+});

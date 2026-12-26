@@ -1,4 +1,13 @@
-# CONTESTX
+# ContestX
+
+[Website](https://contestx.onrender.com) · [Android](android/README.md) · [Contribute](CONTRIBUTING.md) · [Report a bug](https://github.com/itsjayeshk/ContestX/issues/new/choose) · [MIT license](LICENSE)
+
+ContestX is an open-source contest tracker for the web and Android. Browse upcoming rounds, compare start times, save contests and schedule reminders. You can fork, modify, self-host and redistribute it under the MIT license. Keep the copyright and license notice with copies or substantial portions.
+
+**Android** includes offline schedules, optional sign-in with your website account, synchronized bookmarks, phone alarms, event sharing and calendar shortcuts. Guest bookmarks and local alarms remain on the phone. The Account tab opens the dashboard, full contest explorer, analytics, calendar, reminders and settings inside the app.
+
+**New here?** Start with the [contributor guide](CONTRIBUTING.md) or [browse issues](https://github.com/itsjayeshk/ContestX/issues). Send security reports privately as described in [SECURITY.md](SECURITY.md).
+
 
 One calendar for **LeetCode, Codeforces, CodeChef, AtCoder, DMOJ, HackerRank and Kattis** contests, with reminders that schedule themselves.
 
@@ -254,12 +263,8 @@ tests/                   unit, integration, e2e, fixtures
 
 ## Status and known limits
 
-All seven phases are implemented. What was and wasn't verified in the build environment:
+See the [CI runs](https://github.com/itsjayeshk/ContestX/actions) for checks on each revision. Verify provider availability and real delivery on your deployment.
 
-- ✅ Typecheck, production build, 47 unit/integration tests and 15 Playwright tests pass.
-- ✅ End-to-end reminder delivery verified with the real worker: a contest starting in ~6 minutes produced a 5-minute in-app reminder, sent exactly once.
-- ⚠️ **Live platform fetching could not be exercised in the build environment** (no outbound access to the three sites). The adapters are tested against recorded response shapes; run `npm run sync:once` to confirm against the live sites on your network.
-- ⚠️ The migration SQL was written by hand (Prisma's migration engine couldn't be downloaded there) and verified by the integration tests. Run `npx prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema.prisma --exit-code` once (CI does this) to confirm there is no drift.
 - Email and push were exercised up to the provider boundary (configuration checks, error paths, retries); sending real mail needs your Resend key and verified domain.
 - CodeChef participation history has no usable public source, so analytics cover Codeforces and LeetCode only. Weekly activity uses Codeforces submissions.
 - "Registration status" isn't shown: platforms don't expose it without your login, so cards link to the registration page instead.

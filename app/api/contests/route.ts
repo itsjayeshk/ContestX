@@ -8,5 +8,5 @@ export const dynamic = "force-dynamic";
 export const GET = route(async () => {
   const user = await getCurrentUser();
   const [contests, freshness] = await Promise.all([loadContests(user), loadFreshness()]);
-  return NextResponse.json({ contests, freshness, generatedAt: new Date().toISOString() }, { headers: { "Cache-Control": "private, no-store" } });
+  return NextResponse.json({ viewer: user ? (user.name || "Member") : null, contests, freshness, generatedAt: new Date().toISOString() }, { headers: { "Cache-Control": "private, no-store" } });
 });

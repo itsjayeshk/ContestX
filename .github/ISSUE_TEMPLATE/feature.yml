@@ -1,0 +1,22 @@
+name: Feature request
+description: Suggest a feature or contest source
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: For a new contest source, include a public schedule or documentation link.
+    validations:
+      required: true
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Participation
+      options:
+        - label: I would like to work on this.

@@ -38,9 +38,20 @@ export function extra(platform,body,now=Date.now(),days=30){
           const start=t[1]+'T'+t[2]+t[3]+':'+t[4]
           add(link[1],label(link[2]),start,iso(Date.parse(start)/1000+3600*Number(len[1])+60*Number(len[2])),'https://atcoder.jp/contests/')
         }else{
-          const times=[...row.matchAll(/data-col="(?:start|end)">\s*([\d-]+) ([\d:]+) (CEST|CET|UTC)/g)].map(m=>m[1]+'T'+m[2]+({CEST:'+02:00',CET:'+01:00',UTC:'Z'})[m[3]])
+          // Kattis omits today's date and lists only the end time for some past rounds.
+          const times=[]
+          for(const [,column,day,clock,zone] of row.matchAll(/data-col="(start|end)">\s*(?:(\d{4}-\d\d-\d\d) )?(\d\d:\d\d:\d\d) (CEST|CET|UTC)/g)){
+            const hours={CEST:2,CET:1,UTC:0}[zone]
+            const date=day||new Date(now+hours*3600000).toISOString().slice(0,10)
+            times[column==='start'?0:1]=date+'T'+clock+({CEST:'+02:00',CET:'+01:00',UTC:'Z'})[zone]
+          }
           const len=row.match(/data-col="length">\s*(\d+):(\d+):(\d+)/)
-          if(!times[1]&&times[0]&&len)times[1]=iso(Date.parse(times[0])/1000+3600*Number(len[1])+60*Number(len[2])+Number(len[3]))
+          if(len){
+            const seconds=3600*Number(len[1])+60*Number(len[2])+Number(len[3])
+            if(!times[1]&&times[0])times[1]=iso(Date.parse(times[0])/1000+seconds)
+            if(!times[0]&&times[1])times[0]=iso(Date.parse(times[1])/1000-seconds)
+          }
+
           if(times[1]&&Date.parse(times[1])-Date.parse(times[0])>31*86400000)continue
           add(link[1],label(link[2]),times[0],times[1],'https://open.kattis.com/contests/')
         }
