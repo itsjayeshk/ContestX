@@ -34,7 +34,7 @@ npm run dev
 
 Visit http://localhost:3000. Keep the development, test and production databases separate; tests truncate the test database.
 
-Create separate empty databases for development, tests and Prisma's shadow database. Copy `.env.example` to `.env`, point `DATABASE_URL`, `TEST_DATABASE_URL` and `SHADOW_DATABASE_URL` at those databases, set `SESSION_SECRET` to a new random value of at least 32 characters, and leave `DIRECT_URL` empty unless you have a separate migration connection. Never point local commands or tests at production data; tests truncate the test database.
+Create separate empty databases for development, tests and migration checks. Configure DATABASE_URL, TEST_DATABASE_URL and SHADOW_DATABASE_URL accordingly. Set SESSION_SECRET to a new random value of at least 32 characters. Leave DIRECT_URL empty unless you have a separate migration connection. Never use a shared or production database. Tests truncate the test database.
 
 ```sh
 npm run db:migrate
