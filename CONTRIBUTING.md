@@ -42,11 +42,11 @@ npm run db:seed:sample
 npm run dev
 ```
 
-Visit http://localhost:3000. To run sync and reminder jobs, start `npm run worker` in another terminal with the same `.env`. To check the Android build, follow the [Android build guide](android/README.md). Keep real delivery keys, signing keys and production database URLs out of local examples, fixtures and screenshots.
+Visit http://localhost:3000. To run sync and reminder jobs, start `npm run worker` in another terminal. Keep real delivery keys unset during testing. See the [Android build guide](android/README.md) for mobile changes.
 
 ## Check your change
 
-Apply the migrations to the isolated test database too. For example, in a POSIX shell with TEST_DATABASE_URL set to the test database, run `DATABASE_URL=$TEST_DATABASE_URL npm run db:migrate:deploy` before `npm test`. Then run the checks that match your change:
+Apply the migrations to the isolated test database too. For example, in a POSIX shell with TEST_DATABASE_URL exported, run `DIRECT_URL="$TEST_DATABASE_URL" npm run db:migrate`. On PowerShell set `$env:DIRECT_URL` to your local test URL just for the migration and clear it afterwards.
 
 ```sh
 npm run typecheck
@@ -57,14 +57,14 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Stop any development server on port 3000 before running browser tests. The browser tests write sample rows to the test database and may delete rows there. Keep development, test and production databases separate.
+Stop any development server on port 3000 before running browser tests. The browser tests create sample rows and disposable accounts in the development database.
 
-- Provider changes should include sanitized fixtures and tests for missing fields, time zones and duplicate contests.
-- For UI work, include a screenshot at a narrow width. For Android changes, state the device or emulator and Android version used.
+- Provider changes should include sanitized fixtures and tests for missing fields, time zones and duplicates. Respect provider terms and rate limits.
+- For UI work, include a screenshot at a narrow width. For Android changes, state the device or emulator API level tested and whether you tested offline use.
 - Keep credentials, signing keys, private calendar URLs and user information out of patches, screenshots and logs.
 
 ## Submit
 
-Push the branch to your fork and open a pull request against `itsjayeshk/ContestX:main`. Explain what changed, how you checked it, and link the issue it closes. By contributing, you agree that your contribution is licensed under the repository's MIT License.
+Push the branch to your fork and open a pull request against `itsjayeshk/ContestX:main`. Explain what changed, link the issue, and list the checks you actually ran. Use small focused commits. Reviewers may request changes before merging.
 
-Contributions are offered under the [MIT license](LICENSE). Only submit work you have the right to share.
+Contributions are offered under the [MIT license](LICENSE). Only submit work you have the right to share. Treat others with respect, focus on the change and welcome first-time contributors. See [security reporting](SECURITY.md) for private disclosures.
