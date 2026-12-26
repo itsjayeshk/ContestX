@@ -12,9 +12,10 @@ import java.nio.charset.StandardCharsets;
 
 public class Main extends Activity {
  WebView web;
+ final java.util.concurrent.ExecutorService requests=java.util.concurrent.Executors.newSingleThreadExecutor();
  static final String ROOT="https://contestx.invalid/";
  static final String[] endpoints={
-  "https://contestx.onrender.com/api/contests",
+  Account.SITE+"/api/contests",
   "https://codeforces.com/api/contest.list?gym=false",
   "https://www.codechef.com/api/list/contests/all?sort_by=START&sorting_order=asc&offset=0&mode=all",
   "https://leetcode.com/graphql",
@@ -70,7 +71,7 @@ public class Main extends Activity {
  WebResourceResponse feed(int index)throws Exception{
   HttpURLConnection c=(HttpURLConnection)new URL(endpoints[index]).openConnection();
   c.setConnectTimeout(6500); c.setReadTimeout(index==0?6500:15000); c.setUseCaches(false);
-  c.setRequestProperty("User-Agent","ContestX-Android/1.0 (+https://github.com/itsjayeshk/ContestX)");
+  c.setRequestProperty("User-Agent","ContestX-Android/1.2 (+https://github.com/itsjayeshk/ContestX)");
   if(index==3){
    c.setDoOutput(true); c.setRequestProperty("Content-Type","application/json");
    try(OutputStream os=c.getOutputStream()){
@@ -80,6 +81,54 @@ public class Main extends Activity {
   return new WebResourceResponse("application/json","UTF-8",c.getInputStream());
  }
  public class Bridge{
+  @JavascriptInterface public void account(String page){
+   runOnUiThread(()->startActivity(new Intent(Main.this,Account.class).putExtra("page",page)));
+  }
+  @JavascriptInterface public void member(int serial,String id,boolean save){
+   if (!id.isEmpty() && !id.matches("[A-Za-z0-9_-]{1,40}")) return;
+   String session = Member.session();
+   requests.execute(()->{
+    String result="null";
+    try {
+     org.json.JSONObject data=Member.request(session,id.isEmpty()?null:id,save);
+     if (id.isEmpty()) {
+      if (data.isNull("viewer") && data.has("contests") && !data.has("viewer")) {
+       // Allow the previous server version until the new web release is deployed.
+       org.json.JSONArray rows=data.getJSONArray("contests");
+       if(rows.length()>0 && rows.getJSONObject(0).has("bookmarked")) data.put("viewer","Member");
+      }
+      data.remove("freshness");
+     }
+     result=data.toString();
+    } catch(Exception ignored){}
+    final String payload=result;
+    runOnUiThread(()->{
+     if(!isDestroyed() && session.equals(Member.session()))
+      web.evaluateJavascript("window.memberResult?.("+serial+","+payload+")",null);
+    });
+   });
+  }
+  @JavascriptInterface public void send(String json,boolean calendar){
+   runOnUiThread(()->{
+    try{
+     org.json.JSONObject item=new org.json.JSONObject(json);
+     String title=item.getString("name"), url=item.getString("url");
+     if(!url.startsWith("https://"))return;
+     Intent intent;
+     if(calendar){
+      intent=new Intent(Intent.ACTION_INSERT,android.provider.CalendarContract.Events.CONTENT_URI)
+        .putExtra(android.provider.CalendarContract.Events.TITLE,title)
+        .putExtra(android.provider.CalendarContract.Events.DESCRIPTION,url)
+        .putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME,item.getLong("start"))
+        .putExtra(android.provider.CalendarContract.EXTRA_EVENT_END_TIME,item.getLong("end"));
+     }else{
+      intent=Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain")
+        .putExtra(Intent.EXTRA_TEXT,title+"\n"+java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(item.getLong("start")))+"\n"+url),"Share contest");
+     }
+     startActivity(intent);
+    }catch(Exception e){android.widget.Toast.makeText(Main.this,"No compatible app installed",0).show();}
+   });
+  }
   @JavascriptInterface public boolean allowed(){
    return getSystemService(NotificationManager.class).areNotificationsEnabled();
   }
@@ -95,5 +144,5 @@ public class Main extends Activity {
  }
  public void onResume(){super.onResume();if(web!=null)web.evaluateJavascript("window.resumeApp?.()",null);}
  public void onBackPressed(){web.evaluateJavascript("window.goBack?.()",v->{if(!"true".equals(v))moveTaskToBack(true);});}
- public void onDestroy(){web.destroy();super.onDestroy();}
+ public void onDestroy(){requests.shutdownNow();web.destroy();super.onDestroy();}
 }

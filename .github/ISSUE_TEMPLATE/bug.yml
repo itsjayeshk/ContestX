@@ -1,0 +1,25 @@
+name: Bug report
+description: Report an unexpected result in the app, website or worker
+body:
+  - type: markdown
+    attributes:
+      value: "Remove personal data and secrets. For vulnerabilities, see SECURITY.md."
+  - type: input
+    id: environment
+    attributes:
+      label: App version or commit, device, browser and OS
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: For schedule issues include the contest, platform and time zone.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true

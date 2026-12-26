@@ -54,6 +54,7 @@ export default async function SettingsPage() {
       />
       <CalendarFeed initialUrl={`${e.APP_URL.replace(/\/$/, "")}/api/calendar/feed/${full.calendarToken}.ics`} />
       <AccountSettings initial={{ name: full.name, email: full.email, timezone: full.timezone, codeforcesHandle: full.codeforcesHandle, leetcodeHandle: full.leetcodeHandle }} />
+      <a className="my-8 text-sm text-red-400 underline" href="/delete-account">Delete my account</a>
     </div>
   );
 }

@@ -9,3 +9,14 @@ test-results
 *.tsbuildinfo
 next-env.d.ts
 AGENTS.md
+
+# Local credentials and Android signing artifacts
+.env.*
+!.env.example
+*.dpapi
+*.p12
+*.jks
+*.keystore
+*.aab
+*.apk
+*.idsig

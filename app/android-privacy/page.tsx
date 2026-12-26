@@ -3,13 +3,16 @@ export const metadata = { title: "Android privacy policy" };
 export default function AndroidPrivacy() {
   return <article className="mx-auto max-w-2xl space-y-5 px-6 py-16 leading-7">
     <h1 className="text-3xl font-bold">ContestX Android privacy policy</h1>
-    <p>Effective December 25, 2026. Jayesh operates the ContestX Android app. No account is required.</p>
-    <h2 className="text-xl font-semibold">What stays on your phone</h2>
-    <p>ContestX stores the last schedule, bookmarks, notification selections and reminder timing on your device. Search runs locally. Clear app storage or uninstall to erase these records. You can turn off reminders in Android settings.</p>
-    <h2 className="text-xl font-semibold">Network requests</h2>
-    <p>The app contacts contestx.onrender.com to load public schedules. If a feed is unavailable or stale it can contact LeetCode, Codeforces, CodeChef, AtCoder, DMOJ, HackerRank or Kattis directly. These services receive ordinary network information including your IP address and an app identifier in the request. Their own privacy policies govern their server logs. Opening a contest launches your browser.</p>
-    <p>The app does not send your bookmarks, search terms or alert settings to our server. It contains no advertising or analytics SDKs. We do not sell personal data. Notification permission is optional and used for local alerts only.</p>
-    <h2 className="text-xl font-semibold">Contact</h2>
-    <p>For privacy, retention or deletion questions, email <a className="text-violet-soft" href="mailto:229jayeshk@gmail.com">229jayeshk@gmail.com</a>. We use support messages to resolve your request and delete them when no longer needed, subject to legal obligations.</p>
+    <p>Effective December 27, 2026. Jayesh Khandelwal operates ContestX. You can browse contests without an account.</p>
+    <h2 className="text-xl font-semibold">On your phone</h2>
+    <p>ContestX stores a schedule cache, guest bookmarks, local alert choices and a session cookie when you sign in. Phone alerts are optional. Guest saves are separate from signed-in bookmarks. Clear app storage or uninstall to erase local data. Sharing and adding an event send contest details to the app you choose.</p>
+    <h2 className="text-xl font-semibold">Optional account</h2>
+    <p>ContestX processes your email, password for authentication, optional name and handles, timezone, bookmarks, reminder choices, calendar token, sessions, and notification delivery records. Passwords are stored as salted hashes. We use this information to run your account, synchronize bookmarks, show participation based on public platform activity, and deliver the notifications you choose. Account tools load the ContestX site in the app.</p>
+    <p>Requests use HTTPS. Render hosts the service and Supabase hosts its database. Configured email and push providers receive the delivery details required to send enabled alerts. Hosting providers may retain technical logs, including IP addresses. The app contains no advertising SDKs. We do not sell personal information.</p>
+    <h2 className="text-xl font-semibold">Public schedules</h2>
+    <p>The app contacts contestx.onrender.com and can request schedules directly from LeetCode, Codeforces, CodeChef, AtCoder, DMOJ, HackerRank and Kattis. These sites receive network information such as IP address and user agent. Contest links open in your browser. External services have their own privacy policies.</p>
+    <h2 className="text-xl font-semibold">Control and deletion</h2>
+    <p>Account data is kept while you use the account. Sign out from the profile menu to end your session. Uninstalling does not delete your account. Choose Account → Delete account or <a className="underline" href="/delete-account">delete your ContestX account online</a>. Deletion removes account records from the active database. Backup copies may remain until provider rotation. Imported calendar entries and delivered messages must be removed separately.</p>
+    <p>Contact <a className="underline" href="mailto:229jayeshk@gmail.com">229jayeshk@gmail.com</a> for privacy questions or deletion assistance.</p>
   </article>;
 }
