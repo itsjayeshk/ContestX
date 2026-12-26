@@ -1,3 +1,4 @@
+import { additionalProvider } from "./additional";
 import type { PlatformId } from "@/types/contest";
 import { codechefProvider } from "./codechef";
 import { codeforcesProvider } from "./codeforces";
@@ -8,6 +9,10 @@ export function allProviders(pastDays?: number): Record<PlatformId, ContestProvi
   return {
     CODEFORCES: codeforcesProvider(undefined, pastDays),
     CODECHEF: codechefProvider(undefined, pastDays),
+    ATCODER: additionalProvider("ATCODER", pastDays),
+    DMOJ: additionalProvider("DMOJ", pastDays),
+    HACKERRANK: additionalProvider("HACKERRANK", pastDays),
+    KATTIS: additionalProvider("KATTIS", pastDays),
     LEETCODE: leetcodeProvider(),
   };
 }

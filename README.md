@@ -1,8 +1,8 @@
 # CONTESTX
 
-One calendar for **LeetCode, Codeforces and CodeChef** contests, with reminders that schedule themselves.
+One calendar for **LeetCode, Codeforces, CodeChef, AtCoder, DMOJ, HackerRank and Kattis** contests, with reminders that schedule themselves.
 
-A background worker collects contest schedules from all three platforms every ~20 minutes, keeps them up to date (new rounds, moved start times, cancellations), and sends each user reminders at the times they chose (24 h, 1 h, 30 m, 15 m, 5 m before) by **email**, **browser push** and **in-app** notification. Nothing depends on a browser tab being open.
+A background worker collects contest schedules from all seven platforms every ~20 minutes, keeps them up to date (new rounds, moved start times, cancellations), and sends each user reminders at the times they chose (24 h, 1 h, 30 m, 15 m, 5 m before) by **email**, **browser push** and **in-app** notification. Nothing depends on a browser tab being open.
 
 This is a contest discovery and notification product, not a judge.
 
@@ -53,7 +53,7 @@ Make yourself an admin by putting your email in `ADMIN_EMAILS` before registerin
 |---|---|
 | `npm run dev` / `build` / `start` | Next.js web app |
 | `npm run worker` | Long-running worker: contest sync + reminder delivery |
-| `npm run sync:once` | Fetch all three platforms once and print the result |
+| `npm run sync:once` | Fetch all seven platforms once and print the result |
 | `npm run typecheck` | TypeScript, no emit |
 | `npm test` | Unit + integration tests (Vitest) |
 | `npm run test:e2e` | Browser tests (Playwright) against a running server |

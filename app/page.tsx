@@ -14,7 +14,7 @@ const POINTS = [
   {
     icon: RefreshCcw,
     title: "Schedules collect themselves",
-    body: "A background worker checks LeetCode, Codeforces and CodeChef every 20 minutes, picks up new rounds, and notices when a start time moves.",
+    body: "A background worker checks LeetCode, Codeforces, CodeChef, AtCoder, DMOJ, HackerRank and Kattis every 20 minutes, picks up new rounds, and notices when a start time moves.",
   },
   {
     icon: BellRing,

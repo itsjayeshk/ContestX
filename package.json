@@ -41,7 +41,7 @@
     "dotenv": "^18.0.9",
     "lucide-react": "^1.61.0",
     "motion": "^14.6.0",
-    "next": "^16.4.3",
+    "next": "16.5.3",
     "pg": "^8.23.1",
     "pino": "^10.4.0",
     "react": "^19.3.1",
@@ -72,5 +72,13 @@
     "tsx": "^4.23.15",
     "typescript": "5.9",
     "vitest": "^5.0.5"
+  },
+  "overrides": {
+    "prisma": {
+      "mysql2": "3.27.0"
+    },
+    "@prisma/config": {
+      "effect": "3.22.6"
+    }
   }
 }

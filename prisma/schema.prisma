@@ -14,6 +14,10 @@ enum Platform {
   LEETCODE
   CODEFORCES
   CODECHEF
+  ATCODER
+  DMOJ
+  HACKERRANK
+  KATTIS
 }
 
 enum Role {

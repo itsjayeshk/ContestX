@@ -19,7 +19,7 @@ export default async function ContestsPage({ searchParams }: { searchParams: Pro
     <ContestsProvider initialContests={contests} initialFreshness={freshness} timezone={timezone} signedIn={!!user}>
       <div className="mx-auto flex max-w-7xl flex-col gap-8 px-4 py-10 sm:px-6">
         <PageHeader title="All contests" aside={<TimezonePicker value={timezone} compact />}>
-          LeetCode, Codeforces and CodeChef in one list. Times are shown in your timezone.
+          LeetCode, Codeforces, CodeChef, AtCoder, DMOJ, HackerRank and Kattis in one list. Times are shown in your timezone.
         </PageHeader>
         <FreshnessBar />
         <ContestExplorer initialParams={params} />

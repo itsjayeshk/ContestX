@@ -29,6 +29,7 @@ export async function fetchJsonWithRetry(
   url: string,
   init: RequestInit = {},
   opts: RetryOptions = {},
+  format: "json" | "html" = "json",
 ): Promise<{ body: unknown; attempts: number }> {
   const retries = opts.retries ?? 3;
   const base = opts.baseDelayMs ?? 1000;
@@ -40,7 +41,7 @@ export async function fetchJsonWithRetry(
     try {
       const res = await fetch(url, {
         ...init,
-        headers: { Accept: "application/json", "User-Agent": userAgent(), ...(init.headers ?? {}) },
+        headers: { Accept: format === "html" ? "text/html" : "application/json", "User-Agent": userAgent(), ...(init.headers ?? {}) },
         signal: AbortSignal.timeout(timeoutMs),
         cache: "no-store",
       });
@@ -51,6 +52,7 @@ export async function fetchJsonWithRetry(
         throw new PermanentProviderError(`HTTP ${res.status} from ${new URL(url).host}`);
       }
       const text = await res.text();
+      if (format === "html") return { body: text, attempts: attempt + 1 };
       try {
         return { body: JSON.parse(text), attempts: attempt + 1 };
       } catch {

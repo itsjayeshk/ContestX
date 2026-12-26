@@ -20,5 +20,11 @@ export async function POST(req: Request) {
   }
   const e = env();
   const result = await runTick(prisma, { workerId: `cron:${Date.now()}`, syncIntervalMinutes: e.SYNC_INTERVAL_MINUTES, retentionDays: e.PAST_CONTEST_RETENTION_DAYS, appUrl: e.APP_URL });
+  const now = new Date();
+  await prisma.workerHeartbeat.upsert({
+    where: { id: "worker:cron" },
+    create: { id: "worker:cron", startedAt: now, lastBeat: now },
+    update: { lastBeat: now },
+  });
   return NextResponse.json(result);
 }
