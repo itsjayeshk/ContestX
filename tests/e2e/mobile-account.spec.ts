@@ -6,7 +6,7 @@ test("mobile session, shared bookmarks, logout, login and verified deletion", as
   const api = page.request;
   const email = `android-${Date.now()}@example.test`;
   const password = "only-for-local-testing";
-  const feed = async () => (await api.get("/api/contests")).json();
+  const feed = async () => (await api.get("/api/contests", {maxRetries: 2})).json();
   expect((await feed()).viewer).toBeNull();
   await page.goto("/register");
   await page.getByLabel("Email").fill(email);
