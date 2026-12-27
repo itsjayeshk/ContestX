@@ -1,11 +1,12 @@
 "use client";
-import { LayoutGrid, List, SearchX } from "lucide-react";
+import { Download, LayoutGrid, List, SearchX } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useContests } from "@/components/providers/contests-provider";
 import { Segmented } from "@/components/ui/chip";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty";
 import { useNow } from "@/hooks/use-now";
+import { contestsToCsv } from "@/lib/contests-csv";
 import { DEFAULT_FILTERS, filterContests, type ContestFilters } from "@/lib/filter-contests";
 import { PLATFORMS, type ContestPhase, type PlatformId } from "@/types/contest";
 import { ContestCard, ContestRow } from "./contest-card";
@@ -39,6 +40,16 @@ function writeFilters(f: ContestFilters, view: string) {
   window.history.replaceState(null, "", qs ? `?${qs}` : window.location.pathname);
 }
 
+function downloadCsv(csv: string) {
+  // The byte order mark tells Excel the file is UTF-8, so non-English names stay readable.
+  const href = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = href;
+  link.download = "contestx-contests.csv";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(href), 0);
+}
+
 export function ContestExplorer({ initialParams }: { initialParams: Record<string, string> }) {
   const { contests, timezone, signedIn } = useContests();
   const now = useNow();
@@ -57,7 +68,11 @@ export function ContestExplorer({ initialParams }: { initialParams: Record<strin
   return (
     <div className="flex flex-col gap-6">
       <ContestFiltersBar value={filters} onChange={setFilters} signedIn={signedIn} resultCount={results.length} />
-      <div className="-mt-2 flex justify-end">
+      <div className="-mt-2 flex items-center justify-end gap-3">
+        <Button size="sm" disabled={results.length === 0} onClick={() => downloadCsv(contestsToCsv(results))}>
+          <Download aria-hidden />
+          Export CSV
+        </Button>
         <Segmented
           label="Layout"
           value={view}
