@@ -9,6 +9,22 @@ for (const path of ["/", "/dashboard", "/contests", "/calendar", "/analytics", "
   });
 }
 
+test("guests can use both 404 links at 360px", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/missing-contest-link");
+  const main = page.getByRole("main");
+  const dashboard = main.getByRole("link", { name: "Go to dashboard" });
+  const contests = main.getByRole("link", { name: "Explore contests" });
+  await expect(dashboard).toHaveAttribute("href", "/dashboard");
+  await expect(contests).toHaveAttribute("href", "/contests");
+  await expect(dashboard).toBeInViewport({ ratio: 1 });
+  await expect(contests).toBeInViewport({ ratio: 1 });
+  await dashboard.press("Tab");
+  await expect(contests).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/contests$/);
+});
+
 test("mobile menu navigates", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open menu" }).click();

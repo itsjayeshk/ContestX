@@ -7,9 +7,14 @@ export default function NotFound() {
       <p className="num text-sm text-fog">404</p>
       <h1 className="display text-4xl">This page doesn&apos;t exist.</h1>
       <p className="text-ink-2">The link may be old, or the page may need different permissions.</p>
-      <Link href="/dashboard" className={buttonVariants({ variant: "primary" })}>
-        Go to dashboard
-      </Link>
+      <div className="flex flex-wrap gap-3">
+        <Link href="/dashboard" className={buttonVariants({ variant: "primary" })}>
+          Go to dashboard
+        </Link>
+        <Link href="/contests" className={buttonVariants({ variant: "secondary" })}>
+          Explore contests
+        </Link>
+      </div>
     </div>
   );
 }
