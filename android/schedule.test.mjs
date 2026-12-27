@@ -5,6 +5,23 @@ test('countdown handles days and expired contests',()=>{
  assert.equal(countdown(90061000),'1d 01:01:01')
  assert.equal(countdown(-20),'00:00:00')
 })
+test('countdown rounds up and rolls over at minute and day boundaries',()=>{
+ for(const [ms,expected] of [
+  [1,'00:00:01'],
+  [1000,'00:00:01'],
+  [1001,'00:00:02'],
+  [59000,'00:00:59'],
+  [59999,'00:01:00'],
+  [60000,'00:01:00'],
+  [60001,'00:01:01'],
+  [86399000,'23:59:59'],
+  [86399999,'1d 00:00:00'],
+  [86400000,'1d 00:00:00'],
+  [86400001,'1d 00:00:01'],
+  [0,'00:00:00'],
+  [-1001,'00:00:00'],
+ ])assert.equal(countdown(ms),expected,`${ms}ms`)
+})
 test('duration formats minute, hour and full-day contest lengths',()=>{
  const start=Date.UTC(2026,0,1,12)
  for(const [minutes,expected] of [[30,'30m'],[60,'1h'],[90,'1h 30m'],[1440,'24h']]){
