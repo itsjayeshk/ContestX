@@ -24,7 +24,7 @@ export function filterContests(list: ContestDTO[], f: ContestFilters, now: Date,
     if (f.savedOnly && !c.bookmarked) return false;
     const phase = contestPhase(c.startTime, c.endTime, now);
     if (!f.phases.includes(phase)) return false;
-    if (q && !`${c.name} ${c.division ?? ""} ${c.kind ?? ""}`.toLowerCase().includes(q)) return false;
+    if (q && !`${c.platform} ${c.name} ${c.division ?? ""} ${c.kind ?? ""}`.toLowerCase().includes(q)) return false;
     if (f.range === "today") {
       // Contests that start today, or are running today, in the viewer's timezone.
       if (dayKey(c.startTime, tz) !== today && phase !== "ongoing") return false;
