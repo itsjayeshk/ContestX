@@ -16,7 +16,25 @@ cp .env.example .env
 npm ci
 ```
 
-Use Copy-Item on PowerShell in place of cp if needed. Create separate empty databases for development, tests and migration checks. Configure DATABASE_URL, TEST_DATABASE_URL and SHADOW_DATABASE_URL accordingly. Set SESSION_SECRET to a new random value of at least 32 characters. Leave DIRECT_URL empty unless you have a separate migration connection. Never use a shared or production database. Tests truncate the test database.
+On Windows PowerShell, the same first run looks like this:
+
+```powershell
+git switch -c docs/short-description
+if (-not (Test-Path .env)) { Copy-Item .env.example .env } else { Write-Host ".env already exists; keeping it" }
+npm ci
+```
+
+The `Test-Path` guard keeps an existing `.env` instead of overwriting it. Then edit `.env` as described above: point `DATABASE_URL`, `TEST_DATABASE_URL` and `SHADOW_DATABASE_URL` at separate empty local databases (never a shared or production database), set `SESSION_SECRET` to a new random value of at least 32 characters, and leave `DIRECT_URL` empty unless you have a separate migration connection. Use placeholders only — never commit real credentials. Then migrate, seed and start the site:
+
+```powershell
+npm run db:migrate
+npm run db:seed:sample
+npm run dev
+```
+
+Visit http://localhost:3000. Keep the development, test and production databases separate; tests truncate the test database.
+
+Create separate empty databases for development, tests and migration checks. Configure DATABASE_URL, TEST_DATABASE_URL and SHADOW_DATABASE_URL accordingly. Set SESSION_SECRET to a new random value of at least 32 characters. Leave DIRECT_URL empty unless you have a separate migration connection. Never use a shared or production database. Tests truncate the test database.
 
 ```sh
 npm run db:migrate
