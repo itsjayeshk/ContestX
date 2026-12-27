@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { PLATFORMS } from "../../types/contest";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -41,6 +42,18 @@ test("contest explorer filters, searches and switches layout", async ({ page }) 
   await page.getByRole("radio", { name: "Grid" }).click();
   await expect(page.getByRole("article").first()).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("exports only the filtered contests as CSV", async ({ page }) => {
+  await page.goto("/contests?q=E2E");
+  const button = page.getByRole("button", { name: "Export CSV" });
+  const [download] = await Promise.all([page.waitForEvent("download"), button.click()]);
+  expect(download.suggestedFilename()).toBe("contestx-contests.csv");
+  const rows = (await readFile(await download.path(), "utf8")).trimEnd().split("\r\n");
+  expect(rows).toHaveLength(2);
+  expect(rows[1]).toMatch(/^Codeforces,Sample E2E Fixture Round,.+Z,.+Z,https:\/\/codeforces\.com\/contests$/);
+  await page.getByLabel("Search contests by name").fill("no contest has this name");
+  await expect(button).toBeDisabled();
 });
 
 test("guests are told reminders need an account", async ({ page }) => {
