@@ -33,6 +33,12 @@ describe("filterContests", () => {
     expect(filterContests(list, { ...DEFAULT_FILTERS, query: "TONIGHT" }, now, "UTC").map((c) => c.id)).toEqual(["tonight"]);
     expect(filterContests(list, { ...DEFAULT_FILTERS, phases: ["ended"] }, now, "UTC").map((c) => c.id)).toEqual(["past"]);
   });
+  it("matches platform names in search only for selected platforms", () => {
+    const round = mk("abc", "ATCODER", "2026-10-25T16:00:00Z");
+    const filters = { ...DEFAULT_FILTERS, query: "  AtCoder  " };
+    expect(filterContests([...list, round], filters, now, "UTC")).toEqual([round]);
+    expect(filterContests([round], { ...filters, platforms: ["CODECHEF"] }, now, "UTC")).toEqual([]);
+  });
   it("finds the next non-cancelled contest", () => {
     expect(nextContest(list, now)?.id).toBe("tonight");
     expect(nextContest(list, now, ["CODECHEF"])?.id).toBe("in10d");
