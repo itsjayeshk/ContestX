@@ -1,9 +1,15 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {normalize,parse,countdown,refresh,agenda} from './app/src/main/assets/schedule.js'
+import {normalize,parse,countdown,duration,refresh,agenda} from './app/src/main/assets/schedule.js'
 test('countdown handles days and expired contests',()=>{
  assert.equal(countdown(90061000),'1d 01:01:01')
  assert.equal(countdown(-20),'00:00:00')
+})
+test('duration formats minute, hour and full-day contest lengths',()=>{
+ const start=Date.UTC(2026,0,1,12)
+ for(const [minutes,expected] of [[30,'30m'],[60,'1h'],[90,'1h 30m'],[1440,'24h']]){
+  assert.equal(duration({start,end:start+minutes*60000}),expected,`${minutes} minutes`)
+ }
 })
 test('reject invalid links, cancelled and sample contests',()=>{
  const row={platform:'LEETCODE',name:'Weekly',url:'https://leetcode.com/contest/weekly/',startTime:'2026-12-01T01:00Z',endTime:'2026-12-01T02:00Z'}
