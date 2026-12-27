@@ -33,6 +33,9 @@ export default async function SettingsPage() {
     prisma.reminderPreference.upsert({ where: { userId: user.id }, create: { userId: user.id }, update: {} }),
     prisma.pushSubscription.count({ where: { userId: user.id } }),
   ]);
+  const queuedEmails = await prisma.scheduledReminder.count({
+    where: { userId: user.id, channel: "EMAIL", status: "PENDING", contest: { startTime: { gt: new Date() } } },
+  });
   const e = env();
 
   return (
@@ -50,7 +53,7 @@ export default async function SettingsPage() {
           pushEnabled: pref.pushEnabled,
           inAppEnabled: pref.inAppEnabled,
         }}
-        caps={{ emailConfigured: emailConfigured(), pushConfigured: pushConfigured(), vapidPublicKey: e.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? null, pushSubscriptions: pushCount, email: full.email }}
+        caps={{ queuedEmails, emailConfigured: emailConfigured(), pushConfigured: pushConfigured(), vapidPublicKey: e.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? null, pushSubscriptions: pushCount, email: full.email }}
       />
       <CalendarFeed initialUrl={`${e.APP_URL.replace(/\/$/, "")}/api/calendar/feed/${full.calendarToken}.ics`} />
       <AccountSettings initial={{ name: full.name, email: full.email, timezone: full.timezone, codeforcesHandle: full.codeforcesHandle, leetcodeHandle: full.leetcodeHandle }} />

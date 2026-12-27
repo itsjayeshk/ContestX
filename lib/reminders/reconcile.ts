@@ -76,8 +76,10 @@ export async function reconcileReminders(
         const offsets = sanitizeOffsets(cp?.hasOverride ? cp.offsetsOverride : pref.offsetsMinutes);
         for (const offsetMinutes of offsets) {
           const fireAt = new Date(c.startTime.getTime() - offsetMinutes * 60_000);
-          if (fireAt.getTime() < now.getTime() - CREATE_GRACE_MS) continue;
           for (const channel of channels) {
+            // Keep scheduled emails through brief outages without replaying old alerts.
+            const grace = channel === "EMAIL" ? 10 * 60_000 : CREATE_GRACE_MS;
+            if (fireAt.getTime() < now.getTime() - grace) continue;
             desired.push({ contestId: c.id, offsetMinutes, channel, scheduleVersion: c.scheduleVersion, fireAt });
           }
         }
@@ -112,7 +114,8 @@ export async function reconcileReminders(
       totals.revived += r.count;
     }
 
-    const toCreate = desired.filter((d) => !existingByKey.has(keyOf(d)));
+    // Grace limits new schedules, not pending deliveries or retries after a slow tick.
+    const toCreate = desired.filter((d) => d.fireAt.getTime() >= now.getTime() - CREATE_GRACE_MS && !existingByKey.has(keyOf(d)));
     if (toCreate.length) {
       const r = await db.scheduledReminder.createMany({
         data: toCreate.map((d) => ({ ...d, userId: user.id })),

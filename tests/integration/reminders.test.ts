@@ -27,6 +27,23 @@ async function seedContest(start = START) {
 }
 
 describe("reminder reconciliation", () => {
+  it("preserves a late queued email and retry without creating stale emails", async () => {
+    await makeUser("first@test.dev", { offsetsMinutes: [60], inAppEnabled: false });
+    await seedContest();
+    await reconcileReminders(testDb, avail, { now: NOW });
+    await makeUser("late@test.dev", { offsetsMinutes: [60], inAppEnabled: false });
+    let now = new Date("2026-10-26T13:39:00Z");
+    const { calls, senders } = recordingSenders((_, n) => n === 1 ? {ok:false, transient:true, error:"busy"} : {ok:true});
+    const deps = {senders, workerId:"late", appUrl:"http://x", now:()=>now};
+    expect(await reconcileReminders(testDb, avail, { now })).toEqual({created:0,cancelled:0,revived:0});
+    expect((await dispatchDue(testDb, deps)).retried).toBe(1);
+    now = new Date("2026-10-26T13:40:00Z");
+    await reconcileReminders(testDb, avail, { now });
+    expect((await dispatchDue(testDb, deps)).sent).toBe(1);
+    expect((await dispatchDue(testDb, deps)).claimed).toBe(0);
+    expect(calls[0].key).toBe(calls[1].key);
+  });
+
   it("creates one reminder per offset and enabled channel, idempotently", async () => {
     await makeUser();
     await seedContest();
