@@ -27,6 +27,7 @@ export interface Prefs {
 }
 
 export interface ServerCaps {
+  queuedEmails: number;
   emailConfigured: boolean;
   pushConfigured: boolean;
   vapidPublicKey: string | null;
@@ -140,6 +141,12 @@ export function ReminderSettings({ initial, caps }: { initial: Prefs; caps: Serv
           <Switch id="inapp" checked={prefs.inAppEnabled} onCheckedChange={(v) => set({ inAppEnabled: v })} />
         </Row>
         <EmailChannel caps={caps} on={prefs.emailEnabled} onChange={(v) => set({ emailEnabled: v })} />
+        <p role="status" className="text-sm text-fog">
+          {initial.enabled && initial.emailEnabled && caps.emailConfigured
+            ? "Automatic email is on. Queued emails: " + caps.queuedEmails + "."
+            : "Automatic email is off. Enable automatic reminders and Email, then save your settings."}
+          {" "}Sending a test does not change your settings.
+        </p>
         <PushChannel caps={caps} on={prefs.pushEnabled} onChange={(v) => set({ pushEnabled: v })} />
       </Section>
 
@@ -182,7 +189,7 @@ function EmailChannel({ caps, on, onChange }: { caps: ServerCaps; on: boolean; o
             <>Sent to {caps.email}</>
           ) : (
             <span className="inline-flex items-center gap-1.5 text-amber">
-              <AlertTriangle className="size-3.5" /> Email isn&apos;t configured on this server yet (RESEND_API_KEY, EMAIL_FROM).
+              <AlertTriangle className="size-3.5" /> Email isn&apos;t configured on this server yet.
             </span>
           )
         }

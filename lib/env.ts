@@ -14,6 +14,9 @@ const schema = z.object({
   DISPATCH_INTERVAL_SECONDS: z.coerce.number().int().min(10).max(300).default(30),
   PAST_CONTEST_RETENTION_DAYS: z.coerce.number().int().min(7).max(730).default(180),
   PROVIDER_CONTACT: optional,
+  EMAIL_PROVIDER: z.enum(["resend", "brevo"]).default("resend"),
+  BREVO_API_KEY: optional,
+  BREVO_SENDER_EMAIL: optional,
   RESEND_API_KEY: optional,
   EMAIL_FROM: optional,
   NEXT_PUBLIC_VAPID_PUBLIC_KEY: optional,
@@ -46,7 +49,7 @@ export function adminEmails(): string[] {
 
 export function emailConfigured(): boolean {
   const e = env();
-  return Boolean(e.RESEND_API_KEY && e.EMAIL_FROM);
+  return e.EMAIL_PROVIDER === "brevo" ? Boolean(e.BREVO_API_KEY && e.BREVO_SENDER_EMAIL) : Boolean(e.RESEND_API_KEY && e.EMAIL_FROM);
 }
 
 export function pushConfigured(): boolean {

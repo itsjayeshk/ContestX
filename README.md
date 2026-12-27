@@ -145,7 +145,7 @@ Freshness is shown on every contest page and in `/admin`; a platform is stale af
 
 ## How reminders work
 
-1. **Reconcile** (`lib/reminders/reconcile.ts`), every tick and whenever a user changes something: for every upcoming, non-cancelled contest that matches the user's platforms, scope (all contests or saved only) and exclusions, ensure one `ScheduledReminder` per offset × enabled channel exists. Channels the server can't deliver (no Resend key, no VAPID keys, no subscribed browser) are not scheduled. Offsets that have already passed when a contest is announced are skipped rather than sent late. Stale pending rows are cancelled; previously cancelled rows are revived.
+1. **Reconcile** (`lib/reminders/reconcile.ts`), every tick and whenever a user changes something: for every upcoming, non-cancelled contest that matches the user's platforms, scope (all contests or saved only) and exclusions, ensure one `ScheduledReminder` per offset × enabled channel exists. Channels the server can't deliver (no email provider credentials, no VAPID keys, no subscribed browser) are not scheduled. Offsets that have already passed when a contest is announced are skipped rather than sent late. Stale pending rows are cancelled; previously cancelled rows are revived.
 2. **Claim** (`lib/reminders/dispatch.ts`): one SQL statement moves due rows to `PROCESSING` using `FOR UPDATE SKIP LOCKED`, so concurrent workers never take the same reminder. Rows stuck in `PROCESSING` for 5 minutes (crashed worker) are reclaimed.
 3. **Check before sending**: contest not cancelled, schedule version unchanged, contest not started, user's preferences still allow it, and no successful delivery already recorded for this reminder.
 4. **Send** through the channel, then **record** a `NotificationDelivery` row per attempt.
@@ -158,7 +158,7 @@ Why this survives the hard cases:
 - **Rescheduled contests**: reminders are keyed on `scheduleVersion`; old pending rows are cancelled and new ones created.
 - **DST**: offsets are subtracted from UTC instants; local wall time is only computed for display (see the DST tests).
 
-Honest limits: if the worker crashes after a push service accepted a message but before the result was recorded, that one push can be sent again after the lock expires (email is protected by the Resend idempotency key). "Accepted by provider" is not the same as "read by the user": inbox placement and device delivery are outside our control, so the UI says *accepted* or *sent to push service*, not *delivered*.
+Honest limits: if the worker crashes after a push service accepted a message but before the result was recorded, that one push can be sent again after the lock expires (email retries use provider-specific idempotency keys within provider retention limits). "Accepted by provider" is not the same as "read by the user": inbox placement and device delivery are outside our control, so the UI says *accepted* or *sent to push service*, not *delivered*.
 
 Calendar: each user has a private, rotatable **iCal feed** (`/api/calendar/feed/<token>.ics`) with alarms at their reminder times. It works with Google Calendar ("From URL"), Apple Calendar and Outlook, and every contest has an "Add to Google Calendar" link and an `.ics` download. Two-way Google Calendar sync via OAuth is not implemented.
 
@@ -166,14 +166,25 @@ Calendar: each user has a private, rotatable **iCal feed** (`/api/calendar/feed/
 
 ## Notification providers
 
-### Email (Resend)
+### Email
+
+Choose the same provider on the web service and any separate worker. The default is Resend. Never put API keys in Git, Android or NEXT_PUBLIC variables.
+
+#### Brevo with an individually verified address
+
+1. In [Brevo sender settings](https://help.brevo.com/hc/en-us/articles/208836149-Create-a-new-sender-From-name-and-From-email), verify a sending address you control. Confirm transactional email access is active. Free mailbox providers can affect deliverability and Brevo may rewrite the sender.
+2. Set EMAIL_PROVIDER=brevo, BREVO_SENDER_EMAIL to the verified address alone and BREVO_API_KEY to a private Brevo API key. Redeploy. No SMTP port is required.
+3. Send a test from Settings. Separately turn on automatic reminders and Email, choose platforms and future reminder times, and save. Check the queued email count, Reminders history and Brevo transactional logs. Check spam if the provider accepted an email but it never appeared.
+4. Keep the worker or minute scheduler running. New reminders have two minutes of grace. Existing queued emails can survive a delayed tick for up to ten minutes before expiring, and never send after the contest starts. Brevo deduplicates matching request keys for 30 minutes.
+
+#### Resend
 
 1. Create an account at resend.com and verify a sending domain (DNS records).
 2. Create an API key with sending access.
 3. Set `RESEND_API_KEY` and `EMAIL_FROM` (e.g. `ContestX <reminders@yourdomain.com>`; the domain must be verified).
 4. Restart web and worker, then use **Settings → Send test email**. The result is logged on the Reminders page.
 
-Without these the email channel shows "not configured" and no email reminders are scheduled.
+Without credentials for the selected provider the email channel shows "not configured" and no email reminders are scheduled.
 
 ### Browser push (Web Push / VAPID)
 

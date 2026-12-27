@@ -65,7 +65,7 @@ ${moved ? `<br><span style="color:#f0c674">${escape(moved.trim())}</span>` : ""}
 
 export function testMessage(channel: "email" | "push", appUrl: string): NotificationMessage {
   const title = channel === "email" ? "ContestX test email" : "ContestX test notification";
-  const body = "If you can read this, this channel can deliver contest reminders.";
+  const body = "This is a one-time test. To receive contest alerts, enable automatic reminders and your preferred channel, then save your settings.";
   return {
     title,
     body,
