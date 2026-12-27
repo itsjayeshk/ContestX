@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_FILTERS, filterContests, nextContest } from "@/lib/filter-contests";
+import { DEFAULT_FILTERS, filterContests, nextContest, pickFeatured } from "@/lib/filter-contests";
 import type { ContestDTO } from "@/types/contest";
 
 const mk = (id: string, platform: ContestDTO["platform"], start: string, hours = 2, extra: Partial<ContestDTO> = {}): ContestDTO => ({
@@ -43,5 +43,24 @@ describe("filterContests", () => {
     expect(nextContest(list, now)?.id).toBe("tonight");
     expect(nextContest(list, now, ["CODECHEF"])?.id).toBe("in10d");
     expect(nextContest([], now)).toBeNull();
+  });
+});
+
+describe("pickFeatured", () => {
+  it("features the live contest ending soonest, ignoring cancelled rounds", () => {
+    const rounds = [
+      mk("long", "CODECHEF", "2026-10-25T08:00:00Z", 5),
+      mk("cancelled", "ATCODER", "2026-10-25T08:15:00Z", 2, { cancelled: true }),
+      mk("short", "CODEFORCES", "2026-10-25T09:00:00Z"),
+    ];
+    expect(pickFeatured(rounds, now)?.id).toBe("short");
+  });
+
+  it("falls back to the next scheduled round when none are live", () => {
+    expect(pickFeatured(list.filter((c) => c.id !== "live"), now)?.id).toBe("tonight");
+  });
+
+  it("returns null for an empty schedule", () => {
+    expect(pickFeatured([], now)).toBeNull();
   });
 });
