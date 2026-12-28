@@ -1,7 +1,7 @@
 "use client";
 import { Loader2 } from "lucide-react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { FieldError, Input, Label } from "@/components/ui/field";
@@ -9,8 +9,11 @@ import { Wordmark } from "@/components/layout/logo";
 import { api } from "@/lib/api-client";
 
 export function AuthForm({ mode }: { mode: "login" | "register" }) {
-  const router = useRouter();
   const params = useSearchParams();
+  const destination = params.get("next");
+  const next = destination && /^\/(?:dashboard|calendar|analytics|settings|reminders|contests|delete-account|admin)?(?:[?#].*)?$/.test(destination)
+    ? destination : null;
+  const suffix = next ? "?next=" + encodeURIComponent(next) : "";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
@@ -29,9 +32,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
         method: "POST",
         json: mode === "login" ? { email, password } : { email, password, name: name || undefined, timezone },
       });
-      const next = params.get("next");
-      router.push(next && next.startsWith("/") && !next.startsWith("//") ? next : mode === "register" ? "/settings" : "/dashboard");
-      router.refresh();
+      window.location.replace(next ?? (mode === "register" ? "/settings" : "/dashboard"));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
       setLoading(false);
@@ -44,7 +45,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
       <div>
         <h1 className="display text-4xl">{mode === "login" ? "Welcome back." : "Create your account."}</h1>
         <p className="mt-3 text-sm text-fog">
-          {mode === "login" ? "Sign in to manage reminders and saved contests." : "Pick your platforms and reminder times once. ContestX schedules the rest."}
+          {mode === "login" ? "Sign in or create a free account to browse contests, save rounds and set reminders." : "Pick your platforms and reminder times once. ContestX schedules the rest."}
         </p>
       </div>
       <form onSubmit={submit} className="flex flex-col gap-5" noValidate>
@@ -86,11 +87,11 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
       <p className="text-sm text-fog">
         {mode === "login" ? (
           <>
-            New here? <Link href="/register" className="text-violet-soft hover:text-ink">Create an account</Link>
+            New here? <Link href={"/register" + suffix} className="text-violet-soft hover:text-ink">Create an account</Link>
           </>
         ) : (
           <>
-            Already have an account? <Link href="/login" className="text-violet-soft hover:text-ink">Sign in</Link>
+            Already have an account? <Link href={"/login" + suffix} className="text-violet-soft hover:text-ink">Sign in</Link>
           </>
         )}
       </p>

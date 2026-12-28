@@ -1,7 +1,9 @@
+import { signIn } from "./member";
 import { expect, test } from "@playwright/test";
 
 for (const path of ["/", "/dashboard", "/contests", "/calendar", "/analytics", "/settings"]) {
   test(`no horizontal overflow on ${path}`, async ({ page }) => {
+    await signIn(page);
     await page.goto(path);
     await page.waitForLoadState("networkidle");
     const [scroll, inner] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
@@ -22,10 +24,11 @@ test("guests can use both 404 links at 360px", async ({ page }) => {
   await dashboard.press("Tab");
   await expect(contests).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/contests$/);
+  await expect(page).toHaveURL(/\/login\?next=%2Fcontests$/);
 });
 
 test("mobile menu navigates", async ({ page }) => {
+  await signIn(page);
   await page.goto("/");
   await page.getByRole("button", { name: "Open menu" }).click();
   await page.getByRole("dialog").getByRole("link", { name: "Calendar" }).click();

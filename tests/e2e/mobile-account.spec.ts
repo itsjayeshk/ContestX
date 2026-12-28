@@ -7,7 +7,7 @@ test("mobile session, shared bookmarks, logout, login and verified deletion", as
   const email = `android-${Date.now()}@example.test`;
   const password = "only-for-local-testing";
   const feed = async () => (await api.get("/api/contests", {maxRetries: 2})).json();
-  expect((await feed()).viewer).toBeNull();
+  expect((await api.get("/api/contests")).status()).toBe(401);
   await page.goto("/register");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
@@ -17,7 +17,7 @@ test("mobile session, shared bookmarks, logout, login and verified deletion", as
   const result = await api.post("/api/bookmarks",{data:{contestId:"e2e-sample",bookmarked:true}});
   expect(result.ok()).toBeTruthy();
   await api.post("/api/auth/logout");
-  expect((await feed()).viewer).toBeNull();
+  expect((await api.get("/api/contests")).status()).toBe(401);
   await page.goto("/login");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
@@ -32,7 +32,7 @@ test("mobile session, shared bookmarks, logout, login and verified deletion", as
   await page.getByLabel(/Current password/).fill(password);
   await page.getByRole("button",{name:/Permanently/}).click();
   await expect(page).toHaveURL(/login/);
-  expect((await feed()).viewer).toBeNull();
+  expect((await api.get("/api/contests")).status()).toBe(401);
   expect((await api.post("/api/auth/login",{data:{email,password}})).status()).toBe(401);
 });
 

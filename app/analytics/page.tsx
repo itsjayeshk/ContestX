@@ -10,9 +10,9 @@ export const metadata: Metadata = { title: "Analytics" };
 export const dynamic = "force-dynamic";
 
 export default async function AnalyticsPage() {
-  const { user, timezone } = await getViewer();
+  const { user, timezone } = await getViewer("/analytics");
   const now = new Date();
-  const profile = user ? await prisma.user.findUnique({ where: { id: user.id }, select: { codeforcesHandle: true, leetcodeHandle: true } }) : null;
+  const profile = await prisma.user.findUnique({ where: { id: user.id }, select: { codeforcesHandle: true, leetcodeHandle: true } });
 
   const [grouped, participation] = await Promise.all([
     prisma.contest.groupBy({
@@ -35,7 +35,7 @@ export default async function AnalyticsPage() {
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-8 px-4 py-10 sm:px-6">
       <PageHeader title="Analytics">Your contest history from the platforms&apos; public data, and what ContestX is tracking.</PageHeader>
-      <AnalyticsDashboard signedIn={!!user} timezone={timezone} participation={participation} tracked={tracked} nowIso={now.toISOString()} />
+      <AnalyticsDashboard signedIn timezone={timezone} participation={participation} tracked={tracked} nowIso={now.toISOString()} />
     </div>
   );
 }

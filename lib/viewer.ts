@@ -1,12 +1,10 @@
 import "server-only";
-import { cookies } from "next/headers";
-import { getCurrentUser, type SessionUser } from "@/lib/auth/session";
-import { DEFAULT_TIMEZONE, isValidTimezone } from "@/lib/time";
+import { redirect } from "next/navigation";
+import { getCurrentUser } from "@/lib/auth/session";
 
-/** Signed-in user (or null) and the timezone to render in: account setting, then guest cookie, then IST. */
-export async function getViewer(): Promise<{ user: SessionUser | null; timezone: string }> {
+/** Authenticate before querying any page data, including server component requests. */
+export async function getViewer(destination: string) {
   const user = await getCurrentUser();
-  if (user) return { user, timezone: user.timezone };
-  const tz = (await cookies()).get("cx_tz")?.value;
-  return { user: null, timezone: tz && isValidTimezone(tz) ? tz : DEFAULT_TIMEZONE };
+  if (!user) redirect("/login?next=" + encodeURIComponent(destination));
+  return { user, timezone: user.timezone };
 }

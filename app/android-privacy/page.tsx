@@ -3,7 +3,7 @@ export const metadata = { title: "Android privacy policy" };
 export default function AndroidPrivacy() {
   return <article className="mx-auto max-w-2xl space-y-5 px-6 py-16 leading-7">
     <h1 className="text-3xl font-bold">ContestX Android privacy policy</h1>
-    <p>Effective December 27, 2026. Jayesh Khandelwal operates ContestX. You can browse contests without an account.</p>
+    <p>Effective December 27, 2026. Jayesh Khandelwal operates ContestX. The Android app can browse public contest sources without an account. The ContestX website requires sign-in.</p>
     <h2 className="text-xl font-semibold">On your phone</h2>
     <p>ContestX stores a schedule cache, guest bookmarks, local alert choices and a session cookie when you sign in. Phone alerts are optional. Guest saves are separate from signed-in bookmarks. Clear app storage or uninstall to erase local data. Sharing and adding an event send contest details to the app you choose.</p>
     <h2 className="text-xl font-semibold">Optional account</h2>

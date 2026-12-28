@@ -1,10 +1,8 @@
 import { BellRing, CalendarRange, RefreshCcw } from "lucide-react";
-import Link from "next/link";
 import { ContestsProvider } from "@/components/providers/contests-provider";
 import { LandingHero } from "@/components/hero/landing-hero";
 import { UpcomingList } from "@/components/dashboard/upcoming-list";
 import { FreshnessBar } from "@/components/contests/freshness-bar";
-import { buttonVariants } from "@/components/ui/button-variants";
 import { loadContests, loadFreshness } from "@/lib/queries";
 import { getViewer } from "@/lib/viewer";
 
@@ -29,11 +27,11 @@ const POINTS = [
 ];
 
 export default async function Home() {
-  const { user, timezone } = await getViewer();
+  const { user, timezone } = await getViewer("/");
   const [contests, freshness] = await Promise.all([loadContests(user, { pastDays: 1 }), loadFreshness()]);
 
   return (
-    <ContestsProvider initialContests={contests} initialFreshness={freshness} timezone={timezone} signedIn={!!user}>
+    <ContestsProvider initialContests={contests} initialFreshness={freshness} timezone={timezone} signedIn>
       <LandingHero />
 
       <section className="mx-auto grid max-w-7xl gap-12 px-4 pb-24 sm:px-6 lg:grid-cols-[1fr_22rem]">
@@ -42,7 +40,7 @@ export default async function Home() {
             <h2 className="heading text-2xl">Coming up</h2>
             <FreshnessBar />
           </div>
-          <UpcomingList limit={8} actions={!!user} />
+          <UpcomingList limit={8} actions />
         </div>
         <aside className="flex flex-col gap-8 lg:pt-14">
           {POINTS.map(({ icon: Icon, title, body }) => (
@@ -54,14 +52,6 @@ export default async function Home() {
               </div>
             </div>
           ))}
-          {!user && (
-            <div className="flex flex-col gap-3 border-t border-line pt-6">
-              <p className="text-sm text-ink-2">Browsing works without an account. Reminders, saved contests and the calendar feed need one.</p>
-              <Link href="/register" className={buttonVariants({ variant: "primary", className: "self-start" })}>
-                Create a free account
-              </Link>
-            </div>
-          )}
         </aside>
       </section>
     </ContestsProvider>

@@ -16,22 +16,20 @@ export const metadata: Metadata = { title: "Dashboard" };
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
-  const { user, timezone } = await getViewer();
+  const { user, timezone } = await getViewer("/dashboard");
   const [contests, freshness, pending, profile] = await Promise.all([
     loadContests(user, { pastDays: 1 }),
     loadFreshness(),
-    user ? prisma.scheduledReminder.count({ where: { userId: user.id, status: { in: ["PENDING", "PROCESSING"] } } }) : Promise.resolve(null),
-    user ? prisma.user.findUnique({ where: { id: user.id }, select: { codeforcesHandle: true, leetcodeHandle: true } }) : Promise.resolve(null),
+    prisma.scheduledReminder.count({ where: { userId: user.id, status: { in: ["PENDING", "PROCESSING"] } } }),
+    prisma.user.findUnique({ where: { id: user.id }, select: { codeforcesHandle: true, leetcodeHandle: true } }),
   ]);
 
-  const upcomingReminders = user
-    ? await prisma.scheduledReminder.findMany({
-        where: { userId: user.id, status: "PENDING", fireAt: { gte: new Date() } },
-        orderBy: { fireAt: "asc" },
-        take: 15,
-        include: { contest: { select: { name: true, platform: true } } },
-      })
-    : [];
+  const upcomingReminders = await prisma.scheduledReminder.findMany({
+    where: { userId: user.id, status: "PENDING", fireAt: { gte: new Date() } },
+    orderBy: { fireAt: "asc" },
+    take: 15,
+    include: { contest: { select: { name: true, platform: true } } },
+  });
   // Collapse channels of the same reminder time into one row.
   const nextReminders: NextReminderItem[] = [];
   for (const r of upcomingReminders) {
@@ -54,7 +52,7 @@ export default async function DashboardPage() {
   }
 
   return (
-    <ContestsProvider initialContests={contests} initialFreshness={freshness} timezone={timezone} signedIn={!!user}>
+    <ContestsProvider initialContests={contests} initialFreshness={freshness} timezone={timezone} signedIn>
       <div className="mx-auto flex max-w-7xl flex-col gap-8 px-4 py-10 sm:px-6">
         <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
@@ -71,13 +69,13 @@ export default async function DashboardPage() {
         <div className="grid items-start gap-6 lg:grid-cols-[1.35fr_1fr]">
           <div className="flex min-w-0 flex-col gap-6">
             <NextContest />
-            <NextReminders items={nextReminders.slice(0, 5)} timezone={timezone} signedIn={!!user} />
+            <NextReminders items={nextReminders.slice(0, 5)} timezone={timezone} signedIn />
           </div>
           <section className="panel flex min-w-0 flex-col gap-4 p-6" aria-labelledby="after-that">
             <h2 id="after-that" className="heading text-lg">
               After that
             </h2>
-            <UpcomingList limit={6} skipFirst actions={!!user} />
+            <UpcomingList limit={6} skipFirst actions />
           </section>
         </div>
 

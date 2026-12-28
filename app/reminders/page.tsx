@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { AlertTriangle, CheckCircle2, CircleSlash, XCircle } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
-import { GuestGate } from "@/components/reminders/guest-gate";
 import { ScheduledList } from "@/components/reminders/scheduled-list";
 import { PlatformMark } from "@/components/contests/platform-mark";
 import { prisma } from "@/lib/db";
@@ -18,18 +17,7 @@ export const dynamic = "force-dynamic";
 const CHANNEL = { EMAIL: "Email", PUSH: "Push", IN_APP: "In-app" } as const;
 
 export default async function RemindersPage() {
-  const { user, timezone } = await getViewer();
-  if (!user) {
-    return (
-      <div className="mx-auto flex max-w-7xl flex-col gap-8 px-4 py-10 sm:px-6">
-        <PageHeader title="Reminders" />
-        <GuestGate title="Reminders need an account">
-          Reminders are sent by a server-side worker, even when this site isn&apos;t open, so they have to be tied to an account and a delivery address.
-          Without one you can still browse every contest and add any of them to your own calendar.
-        </GuestGate>
-      </div>
-    );
-  }
+  const { user, timezone } = await getViewer("/reminders");
 
   const now = new Date();
   const [pref, pending, history, saved, pushCount, worker] = await Promise.all([
