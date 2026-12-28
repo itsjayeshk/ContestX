@@ -24,11 +24,13 @@ export function ContestFiltersBar({
   onChange,
   signedIn,
   resultCount,
+  children,
 }: {
   value: ContestFilters;
   onChange: (f: ContestFilters) => void;
   signedIn: boolean;
   resultCount: number;
+  children?: React.ReactNode;
 }) {
   const set = (patch: Partial<ContestFilters>) => onChange({ ...value, ...patch });
   const allPlatforms = value.platforms.length === PLATFORMS.length;
@@ -101,6 +103,7 @@ export function ContestFiltersBar({
             </Chip>
           )}
         </div>
+        {children}
         <span className="ml-auto text-[13px] text-fog num" aria-live="polite">
           {resultCount} {resultCount === 1 ? "contest" : "contests"}
         </span>
