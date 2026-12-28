@@ -90,7 +90,7 @@ async function sync(){
 const art=`<svg class="art" width="245" height="245" viewBox="-125 -125 250 250" fill="none"><g transform="rotate(-34)" stroke="#b8aaff">${[42,55,68,81,94,107,120].map(r=>'<ellipse rx="'+r+'" ry="'+(r*.54)+'" opacity=".45"/>').join('')}<circle cx="94" r="5" fill="#80f4ff"/><circle cx="-55" r="3" fill="#e5ddff"/></g></svg>`
 function card(c,hero=false){
  const i=rows.indexOf(c),live=c.start<=Date.now()&&c.end>Date.now(),future=c.start>Date.now()
- const btn=(key,type,on)=>`<button class="${hero?'square':''} ${on?'on':''}" data-${key}="${i}" aria-label="${key==='save'?'Bookmark':'Reminder'}" aria-pressed="${!!on}">${icon(type,on,19)}</button>`
+ const btn=(key,type,on)=>`<button class="${hero?'square':''} ${on?'on':''}" data-${key}="${i}" aria-label="${key==='save'?'Bookmark':'Reminder'} ${esc(c.name)}" aria-pressed="${!!on}">${icon(type,on,19)}</button>`
  const buttons=(future?btn('alert','Alerts',alerts[c.key]):'')+btn('save','Saved',marked(c))
  const actions=`<div class="actions"><button data-share="${i}">${icon('Share',false,16)} Share</button><button data-add="${i}">${icon('Calendar',false,16)} Add to calendar</button></div>`
  const brand=`<span class="brand" style="--c:${colors[c.platform]}">${names[c.platform]}</span>`
