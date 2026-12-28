@@ -22,6 +22,23 @@ describe("filterContests", () => {
   it("defaults to upcoming and ongoing, soonest first", () => {
     expect(filterContests(list, DEFAULT_FILTERS, now, "Asia/Kolkata").map((c) => c.id)).toEqual(["live", "tonight", "after-midnight-ist", "cancelled", "in10d"]);
   });
+  it.each([
+    ["soonest", ["atcoder-first", "cf-early", "leetcode", "cf-late"]],
+    ["latest", ["cf-late", "leetcode", "cf-early", "atcoder-first"]],
+    ["platform", ["leetcode", "cf-early", "cf-late", "atcoder-first"]],
+  ] as const)("sorts upcoming contests by %s without mutating the input", (sort, expected) => {
+    // Deliberately neither chronological nor in PLATFORMS order (which is not alphabetical).
+    const rounds = [
+      mk("cf-late", "CODEFORCES", "2026-10-26T18:00:00Z"),
+      mk("leetcode", "LEETCODE", "2026-10-26T14:00:00Z"),
+      mk("atcoder-first", "ATCODER", "2026-10-26T10:00:00Z"),
+      mk("cf-early", "CODEFORCES", "2026-10-26T12:00:00Z"),
+    ];
+    const original = structuredClone(rounds);
+
+    expect(filterContests(rounds, { ...DEFAULT_FILTERS, sort }, now, "UTC").map((c) => c.id)).toEqual(expected);
+    expect(rounds).toEqual(original);
+  });
   it("'today' respects the viewer's timezone", () => {
     const f = { ...DEFAULT_FILTERS, range: "today" as const };
     expect(filterContests(list, f, now, "Asia/Kolkata").map((c) => c.id)).toEqual(["live", "tonight"]);
