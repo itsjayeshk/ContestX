@@ -1,0 +1,154 @@
+name: ContestX contributor triage
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  pull-requests: read
+  checks: read
+  statuses: read
+
+concurrency:
+  group: contestx-triage
+  cancel-in-progress: false
+
+jobs:
+  triage:
+    if: github.repository == 'itsjayeshk/ContestX' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # No checkout, dependency installation, fork code execution or external service keys.
+      - name: Coordinate requests and report PR readiness
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import { appendFileSync } from 'node:fs';
+          import { setTimeout as sleep } from 'node:timers/promises';
+
+          const repo = process.env.GITHUB_REPOSITORY;
+          const root = 'https://api.github.com/repos/' + repo + '/';
+          const report = line => appendFileSync(process.env.GITHUB_STEP_SUMMARY, line + '\n');
+          const link = n => '[#' + n + '](https://github.com/' + repo + '/issues/' + n + ')';
+          const labels = issue => issue.labels.map(l => l.name);
+          const bot = 'github-actions[bot]';
+          const maintainer = c => c.user.login === bot || ['OWNER','MEMBER','COLLABORATOR'].includes(c.author_association);
+          const guide = '[contributor guide](https://github.com/' + repo + '/blob/main/CONTRIBUTING.md)';
+          const swoc = ' For SWoC, check the [official rules](https://www.swoc.in/). Assignment does not guarantee credit.';
+          const request = /\b(?:assign me|assign (?:it|this(?: issue)?|the issue) to me|i(?: would|[’']d) (?:like|love) to (?:work on|take|contribute to) (?:this|it|issue)|(?:can|could|may) i (?:work on|take|claim) (?:this|it|issue))\b/i;
+          function wants(c) {
+            if (c.user.type !== 'User' || maintainer(c)) return false;
+            const body = (c.body || '').trim();
+            return !/^(>|\x60)|\b(?:do not|don[’']t|unassign|withdraw|instead|already assigned|not available|can[’']t|cannot|not interested|no longer)\b/im.test(body) && request.test(body);
+          }
+
+          async function api(path, method = 'GET', body) {
+            if (method !== 'GET') await sleep(1100);
+            const response = await fetch(root + path, {
+              method, redirect: 'error', signal: AbortSignal.timeout(30000),
+              headers: { Authorization: 'Bearer ' + process.env.GH_TOKEN, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' },
+              body: body ? JSON.stringify(body) : undefined
+            });
+            if (!response.ok) throw Error(method + ' ' + path + ' HTTP ' + response.status);
+            return response.status === 204 ? null : response.json();
+          }
+          async function list(path) {
+            const all = [];
+            for (let p = 1; ; p++) {
+              const page = await api(path + (path.includes('?') ? '&' : '?') + 'per_page=100&page=' + p);
+              all.push(...page);
+              if (page.length < 100) return all;
+            }
+          }
+          const open = await list('issues?state=open');
+          const issues = open.filter(i => !i.pull_request);
+          const active = new Map();
+          for (const i of issues) for (const user of i.assignees) active.set(user.login, i.number);
+          const queue = [];
+          report('## ContestX assignments and follow-ups');
+          for (const i of issues) {
+            if (i.locked || !i.comments) continue;
+            const comments = await list('issues/' + i.number + '/comments');
+            const pending = comments.slice(comments.findLastIndex(x => maintainer(x) && x.user.login !== bot) + 1).filter(c => c.user.type === 'User' && !comments.some(r => r.user.login === bot && r.body.includes('<!-- contestx-claim-' + c.id + ' -->')));
+            for (const c of pending) {
+              if (wants(c) && !comments.some(later => later.id > c.id && later.user.login === c.user.login)) queue.push({ i, c });
+              else report('- ' + link(i.number) + ' [Read contributor follow-up](' + c.html_url + ')');
+            }
+          }
+          queue.sort((a,b) => a.c.id - b.c.id);
+          let replies = 0;
+          for (const { i, c } of queue) {
+            if (replies >= 15) { report('- Reply limit reached. Remaining requests deferred.'); break; }
+            const n = i.number, path = 'issues/' + n, who = c.user.login;
+            const current = await api(path);
+            if (current.state !== 'open' || current.locked || current.pull_request) continue;
+            const comments = await list(path + '/comments');
+            const marker = '<!-- contestx-claim-' + c.id + ' -->';
+            if (!comments.some(x => x.id === c.id && x.body === c.body) ||
+                comments.some(x => x.id > c.id && (x.user.login === who || (maintainer(x) && x.user.login !== bot) || (x.user.login === bot && x.body.includes(marker))))) continue;
+            const tags = labels(current);
+            let reply;
+            if (current.assignees.some(a => a.login === who)) {
+              reply = 'You’re already assigned here. Please link this issue in your PR and include your test results.';
+            } else if (current.assignees.length) {
+              reply = 'Someone is already working on this. Please choose an unassigned issue from [help wanted](https://github.com/' + repo + '/issues?q=is%3Aopen+is%3Aissue+no%3Aassignee+label%3A%22help+wanted%22).';
+            } else if (!tags.includes('help wanted') || tags.some(t => ['invalid','duplicate','wontfix','in progress','blocked'].includes(t))) {
+              report('- ' + link(n) + ' needs maintainer assignment review.');
+              continue;
+            } else if (active.has(who)) {
+              reply = 'Thanks for volunteering! Please finish #' + active.get(who) + ' first so others have a chance to contribute. This issue remains available.';
+            } else {
+              const assigned = await api(path + '/assignees', 'POST', {assignees:[who]});
+              if (!assigned.assignees.some(a => a.login === who)) { report('- ' + link(n) + ' assignment failed.'); continue; }
+              active.set(who,n);
+              await api(path + '/labels', 'POST', {labels:['in progress']});
+              if (labels(assigned).includes('help wanted')) await api(path + '/labels/help%20wanted','DELETE');
+              reply = 'Welcome to ContestX! You’re assigned to #' + n + '. ' +
+                (tags.includes('advanced') ? 'Please share your approach and edge cases here for feedback before implementation. ' : '') +
+                'Follow the ' + guide + ', link your PR with `Closes #' + n + '` and include test results.' + swoc;
+            }
+            const posted = await api(path + '/comments','POST',{body:'@' + who + ' ' + reply + '\n\n_Automated ContestX triage_ ' + marker});
+            report('- ' + link(n) + ' [Reply](' + posted.html_url + ')');
+            replies++;
+          }
+
+          report('## Pull requests · maintainer review required');
+          const prs = open.filter(i => i.pull_request);
+          if (!prs.length) report('No open PRs.');
+          for (const item of prs) {
+            const n = item.number;
+            const pr = await api('pulls/' + n);
+            if (pr.state !== 'open') continue;
+            const sha = pr.head.sha;
+            const checks = await api('commits/' + sha + '/check-runs?per_page=100');
+            const status = await api('commits/' + sha + '/status');
+            const reviews = await list('pulls/' + n + '/reviews');
+            const files = await list('pulls/' + n + '/files');
+            const risky = files.some(f => /^(\.github\/|prisma\/)|auth|session|password|notify|secret|package-lock/i.test(f.filename));
+            const latest = new Map();
+            for (const r of reviews) if (r.user && ['APPROVED','CHANGES_REQUESTED','DISMISSED'].includes(r.state)) latest.set(r.user.login,r.state);
+            const warnings = [
+              pr.draft && 'draft', pr.mergeable === false && 'conflicts', pr.mergeable == null && 'merge status pending',
+              [...latest.values()].includes('CHANGES_REQUESTED') && 'changes requested',
+              (!checks.total_count && !status.total_count) && 'no CI reported',
+              (checks.total_count > checks.check_runs.length || checks.check_runs.some(c => c.conclusion !== 'success') || (status.total_count && status.state !== 'success')) && 'check CI',
+              risky && 'sensitive paths', !files.some(f => /test|spec|fixture/i.test(f.filename)) && 'verify test coverage'
+            ].filter(Boolean);
+            report('- ' + link(n) + ' · ' + sha.slice(0,8) + ' · ' + pr.changed_files + ' files · +' + pr.additions + ' / −' + pr.deletions + ' · ' + (warnings.join(', ') || 'ready for human review'));
+            if (pr.draft || item.locked || pr.user.type !== 'User' || pr.user.login === 'itsjayeshk') continue;
+            const comments = await list('issues/' + n + '/comments');
+            if (comments.some(maintainer) || reviews.some(r => r.user?.login === 'itsjayeshk') || replies >= 15) continue;
+            const missing = [];
+            if (!/#\d+|\/issues\/\d+/.test(pr.body || '')) missing.push('link the related issue if there is one');
+            if (!/npm (run |test)|vitest|passed|verified|tested|screenshots? attached|playwright|gradlew/i.test(pr.body || '')) missing.push('describe what you tested and the results');
+            if (missing.length) {
+              await api('issues/' + n + '/comments','POST',{body:'Thanks for contributing! Please ' + missing.join(' and ') + ' so the maintainer can review the change.\n\n_Automated ContestX triage_'});
+              replies++;
+            }
+          }
+          NODE
+
