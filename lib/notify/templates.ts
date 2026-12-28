@@ -47,18 +47,17 @@ export function reminderMessage(i: ReminderTemplateInput): NotificationMessage {
     .filter((l, idx, arr) => !(l === "" && arr[idx - 1] === ""))
     .join("\n");
 
-  const html = `<!doctype html><html><body style="margin:0;background:#07070b;font-family:-apple-system,Segoe UI,Roboto,sans-serif;color:#e9e9f0">
-<table width="100%" cellpadding="0" cellspacing="0" style="padding:32px 16px"><tr><td align="center">
-<table width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#14151c;border:1px solid #26273280;border-radius:12px;padding:28px">
-<tr><td style="font-size:13px;color:#8d8e9c;padding-bottom:12px">ContestX reminder</td></tr>
-<tr><td style="font-size:22px;font-weight:600;line-height:1.3;padding-bottom:16px">${escape(title)}</td></tr>
-<tr><td style="font-size:15px;line-height:1.6;color:#c9c9d4">
-${escape(pname)}<br>${escape(when)} ${escape(zone)}<br>${escape(formatDuration(i.durationSeconds))}
-${moved ? `<br><span style="color:#f0c674">${escape(moved.trim())}</span>` : ""}
-</td></tr>
-<tr><td style="padding-top:24px"><a href="${escape(i.url)}" style="display:inline-block;background:#8b7bff;color:#0a0a10;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:8px">Open contest</a></td></tr>
-<tr><td style="padding-top:28px;font-size:12px;color:#6c6d7a">You get this because reminders are on in ContestX. <a href="${escape(settingsUrl)}" style="color:#8d8e9c">Change reminder settings</a>.</td></tr>
-</table></td></tr></table></body></html>`;
+  const html = `<!doctype html><html><body>
+<p>ContestX reminder</p>
+<p><strong>${escape(title)}</strong></p>
+<p>Platform: ${escape(pname)}<br>
+Starts: ${escape(when)} ${escape(zone)}<br>
+Duration: ${escape(formatDuration(i.durationSeconds))}</p>
+${moved ? `<p>${escape(moved.trim())}</p>` : ""}
+<p><a href="${escape(i.url)}">Open contest</a></p>
+<p>You receive this reminder because you enabled it in ContestX.
+<a href="${escape(settingsUrl)}">Change reminder settings</a></p>
+</body></html>`;
 
   return { title, body, url: i.url, subject: title, text, html };
 }
