@@ -40,7 +40,8 @@ test("bundled Android UI isolates guest saves and routes account and phone actio
   await page.setViewportSize({width:360,height:800});
   const contest = {id:"test", platform:"CODEFORCES", name:"Demo round",url:"https://codeforces.com/contest/1",
     startTime:new Date(Date.now()+3600000).toISOString(),endTime:new Date(Date.now()+7200000).toISOString()};
-  const feed={contests:[contest,{...contest,id:"second",name:"Clashing round",url:"https://codeforces.com/contest/2"}],freshness:["CODEFORCES","LEETCODE","CODECHEF","ATCODER","DMOJ","HACKERRANK","KATTIS"].map(platform=>({platform,stale:false}))};
+  const secondName='Clashing "round" & finals';
+  const feed={contests:[contest,{...contest,id:"second",name:secondName,url:"https://codeforces.com/contest/2"}],freshness:["CODEFORCES","LEETCODE","CODECHEF","ATCODER","DMOJ","HACKERRANK","KATTIS"].map(platform=>({platform,stale:false}))};
   await page.route("https://contestx.invalid/**",route=>{
     const file=new URL(route.request().url()).pathname.slice(1);
     if(file==="feed0")return route.fulfill({json:feed});
@@ -61,13 +62,22 @@ test("bundled Android UI isolates guest saves and routes account and phone actio
     }});
   },feed);
   await page.goto("https://contestx.invalid/index.html");
-  const buttons=page.getByRole("button",{name:"Bookmark",exact:true});
-  const bookmark=buttons.first();
+  const bookmark=page.getByRole("button",{name:"Bookmark "+contest.name,exact:true});
+  const secondBookmark=page.getByRole("button",{name:"Bookmark "+secondName,exact:true});
   await expect(page.locator("#status")).toContainText("Updated");
+  const reminder=page.getByRole("button",{name:"Reminder "+contest.name,exact:true});
+  const secondReminder=page.getByRole("button",{name:"Reminder "+secondName,exact:true});
+  for (const button of [bookmark,secondBookmark,reminder,secondReminder]) {
+    await expect(button).toHaveAttribute("aria-pressed","false");
+    await expect(button.locator("svg")).toHaveCount(1);
+  }
+  await reminder.click();
+  await expect(reminder).toHaveAttribute("aria-pressed","true");
+  await expect(secondReminder).toHaveAttribute("aria-pressed","false");
   await bookmark.click();
   await expect(bookmark).toHaveAttribute("aria-pressed","true");
-  await buttons.nth(1).click();
-  await expect(page.getByText("Overlaps with Clashing round")).toBeVisible();
+  await secondBookmark.click();
+  await expect(page.getByText("Overlaps with "+secondName)).toBeVisible();
   await page.getByText("Share",{exact:true}).first().click();
   await expect(page).toHaveTitle("share");
   await page.getByText("Add to calendar").first().click();
