@@ -109,7 +109,7 @@ function calendar(){
   const d=new Date(y,m,n)
   grid+=`<button data-date="${n}" class="${same(day,d)?'selected':''} ${same(Date.now(),d)?'today':''}">${n}<span class="dot" style="opacity:${rows.some(c=>same(c.start,d))?1:0}"></span></button>`
  }
- return `<div class="panel"><div class="row"><strong>${date(day,{month:'long',year:'numeric'})}</strong><i></i><button data-month="-1" aria-label="Previous month">${icon('prev')}</button><button data-month="1" aria-label="Next month">${icon('next')}</button></div><div class="grid">${grid}</div></div><h2>${date(day)}</h2>`
+ return `<div class="panel"><div class="row calendar-header"><strong>${date(day,{month:'long',year:'numeric'})}</strong><button type="button" data-today="true" class="on">Today</button><button data-month="-1" aria-label="Previous month">${icon('prev')}</button><button data-month="1" aria-label="Next month">${icon('next')}</button></div><div class="grid">${grid}</div></div><h2>${date(day)}</h2>`
 }
 function settings(){
  return `<button class="on" data-page="reminders">Manage account reminders ${icon('next')}</button><div class="panel"><b>Phone notifications</b><p>${Device.allowed()?'Enabled on this device':'Allow notifications to receive reminders.'}</p>${Device.allowed()?'':'<button class="primary" id="allow">Allow notifications</button>'}<h3>Remind me before each contest</h3><div class="chips">${[5,15,30,60,1440].map((v,i)=>`<button data-offset="${v}" class="${offset===v?'active':''}">${['5m','15m','30m','1h','24h'][i]}</button>`).join('')}</div><small>Tap a contest bell to set a reminder. Android may delay alerts. Open ContestX to refresh schedule changes.</small><div><a href="https://contestx.onrender.com/android-privacy" class="on">Privacy policy</a></div></div><h2>Scheduled reminders</h2>`
@@ -151,6 +151,7 @@ document.addEventListener('click',e=>{
  if(d.share!=null||d.add!=null)return Device.send(JSON.stringify(rows[d.share??d.add]),d.add!=null)
  if(d.tab)return change(d.tab)
  if(d.filter)filter=d.filter
+ if(d.today){day=new Date();render();$('[data-today]').focus();return}
  if(d.month)day=new Date(day.getFullYear(),day.getMonth()+Number(d.month),1)
  if(d.date)day.setDate(Number(d.date))
  if(d.save){
