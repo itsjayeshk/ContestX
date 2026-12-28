@@ -73,6 +73,7 @@ test("shared filters survive switching to sign-up and logout revokes feed access
   expect((await api.post("/api/timezone", { data: { timezone: "UTC" } })).status()).toBe(401);
   await page.goto(path);
   await page.getByRole("main").getByRole("link", { name: "Create an account" }).click();
+  await expect(page.getByRole("heading", { name: "Create your account." })).toBeVisible();
   await page.getByLabel("Email").fill("shared-" + Date.now() + "@example.test");
   await page.getByLabel("Password").fill("a-long-test-password");
   await page.getByRole("button", { name: "Create account" }).click();
