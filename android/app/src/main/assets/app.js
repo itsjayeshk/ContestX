@@ -1,5 +1,5 @@
 import {names,sources,agenda,refresh,countdown,duration} from './schedule.js'
-const $=s=>document.querySelector(s), view=$('#view'), query=$('#query')
+const $=s=>document.querySelector(s), view=$('#view'), query=$('#query'), searchBox=$('#search-box'), clearSearch=$('#clear-search')
 const paths={
  Account:'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M4 21v-2a8 6 0 0 1 16 0v2',
  Share:'M18 8a3 3 0 1 1 0-6 3 3 0 0 1 0 6 M6 15a3 3 0 1 1 0-6 3 3 0 0 1 0 6 M18 22a3 3 0 1 1 0-6 3 3 0 0 1 0 6 M9 11l6-4 M9 13l6 4',
@@ -139,13 +139,16 @@ function render(){
  view.innerHTML=html
 }
 $('#search').innerHTML=icon('search');$('#reload').innerHTML=icon('reload')
-function change(t){tab=t;query.value='';query.hidden=true;filter='All';window.scrollTo(0,0);render()}
-query.oninput=render
+function change(t){tab=t;query.value='';searchBox.hidden=true;clearSearch.hidden=true;filter='All';window.scrollTo(0,0);render()}
+query.oninput=()=>{clearSearch.hidden=!query.value;render()}
+// Prevent a pointer click from blurring the field before clearing it.
+clearSearch.onmousedown=e=>e.preventDefault()
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return
  const d=b.dataset
  if(b.id==='reload'||b.id==='status')return sync()
- if(b.id==='search'){if(!query.hidden)return change('Schedule');change('Schedule');query.hidden=false;query.focus();return}
+ if(b.id==='search'){if(!searchBox.hidden)return change('Schedule');change('Schedule');searchBox.hidden=false;query.focus();return}
+ if(b.id==='clear-search'){query.value='';query.focus();query.oninput();return}
  if(b.id==='allow')return Device.ask()
  if(d.page)return Device.account(d.page)
  if(d.share!=null||d.add!=null)return Device.send(JSON.stringify(rows[d.share??d.add]),d.add!=null)
@@ -174,7 +177,7 @@ document.addEventListener('click',e=>{
  if(d.offset){offset=Number(d.offset);localStorage.offset=offset;plan();toast('Updated all reminders. Past alert times are skipped.')}
  render()
 })
-window.goBack=()=>{if(tab!=='Schedule'||!query.hidden||filter!=='All'){change('Schedule');return true}return false}
+window.goBack=()=>{if(tab!=='Schedule'||!searchBox.hidden||filter!=='All'){change('Schedule');return true}return false}
 window.resumeApp=()=>{if(Date.now()-last>1200000)return sync();loadMember();render()}
 let tick=Date.now()
 setInterval(()=>{

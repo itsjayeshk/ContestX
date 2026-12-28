@@ -95,3 +95,75 @@ test("bundled Android UI isolates guest saves and routes account and phone actio
   await expect(bookmark).toHaveAttribute("aria-pressed","true");
   expect(await page.evaluate(()=>JSON.stringify(localStorage))).not.toContain("Jay");
 });
+
+test("bundled Android UI clears a query without losing its platform filter or focus", async ({page}) => {
+  await page.setViewportSize({width:320,height:800});
+  const startTime=new Date(Date.now()+3600000).toISOString();
+  const endTime=new Date(Date.now()+7200000).toISOString();
+  const feed={
+    contests:[
+      {id:"alpha",platform:"CODEFORCES",name:"Alpha round",url:"https://codeforces.com/contest/1",startTime,endTime},
+      {id:"beta",platform:"CODEFORCES",name:"Beta round",url:"https://codeforces.com/contest/2",startTime,endTime},
+      {id:"other",platform:"LEETCODE",name:"Alpha other",url:"https://leetcode.com/contest/1",startTime,endTime}
+    ],
+    freshness:["CODEFORCES","LEETCODE","CODECHEF","ATCODER","DMOJ","HACKERRANK","KATTIS"].map(platform=>({platform,stale:false}))
+  };
+  await page.route("https://contestx.invalid/**",route=>{
+    const file=new URL(route.request().url()).pathname.slice(1);
+    if(file==="feed0")return route.fulfill({json:feed});
+    if(!/^(index.html|style.css|app.js|schedule.js|extra.js)$/.test(file))return route.abort();
+    return route.fulfill({path:path.resolve("android/app/src/main/assets",file)});
+  });
+  await page.addInitScript(()=>Object.assign(window,{Device:{allowed:()=>true,plan:()=>true}}));
+  await page.goto("https://contestx.invalid/index.html");
+  await expect(page.locator("#status")).toContainText("Updated");
+  const search=page.getByRole("searchbox",{name:"Search contests"});
+  const clear=page.getByRole("button",{name:"Clear search",exact:true});
+  const platform=page.locator('[data-filter="CODEFORCES"]');
+  await expect(clear).toBeHidden();
+  await page.getByRole("button",{name:"Search contests",exact:true}).click();
+  await expect(search).toBeFocused();
+  await expect(clear).toBeHidden();
+  await platform.click();
+  await expect(page.getByRole("heading",{name:"Alpha round",exact:true})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Beta round",exact:true})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Alpha other",exact:true})).toBeHidden();
+  await search.fill("Alpha");
+  await expect(clear).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Alpha round",exact:true})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Beta round",exact:true})).toBeHidden();
+  for(const width of [320,360]){
+    await page.setViewportSize({width,height:800});
+    expect(await page.evaluate(()=>document.body.scrollWidth)).toBeLessThanOrEqual(width);
+    const inputBounds=(await search.boundingBox())!;
+    const clearBounds=(await clear.boundingBox())!;
+    expect(inputBounds.x+inputBounds.width).toBeLessThanOrEqual(clearBounds.x);
+    expect(clearBounds.x+clearBounds.width).toBeLessThanOrEqual(width);
+  }
+  await page.setViewportSize({width:320,height:800});
+  await page.screenshot({path:test.info().outputPath("clear-search-320px.png")});
+  await clear.click();
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("");
+  await expect(clear).toBeHidden();
+  await expect(platform).toHaveClass("active");
+  await expect(page.getByRole("heading",{name:"Alpha round",exact:true})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Beta round",exact:true})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Alpha other",exact:true})).toBeHidden();
+  await search.fill("Beta");
+  await clear.focus();
+  await clear.press("Enter");
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("");
+  await expect(clear).toBeHidden();
+  await search.fill("Alpha");
+  await search.fill("");
+  await expect(clear).toBeHidden();
+  await search.fill("Alpha");
+  await page.getByRole("button",{name:"Search contests",exact:true}).click();
+  await expect(search).toBeHidden();
+  await expect(clear).toBeHidden();
+  await page.getByRole("button",{name:"Search contests",exact:true}).click();
+  await expect(search).toHaveValue("");
+  await expect(clear).toBeHidden();
+});
