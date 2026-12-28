@@ -16,6 +16,22 @@ describe("calendar math", () => {
     expect(weekdayOf("2026-10-26")).toBe(0);
     expect(shiftMonth(2026, 1, -1)).toEqual({ y: 2025, m: 12 });
   });
+  it("navigates leap and non-leap February in both directions", () => {
+    expect(addDays("2028-02-28", 1)).toBe("2028-02-29");
+    expect(addDays("2028-02-29", 1)).toBe("2028-03-01");
+    expect(addDays("2028-03-01", -1)).toBe("2028-02-29");
+    expect(addDays("2028-02-29", -1)).toBe("2028-02-28");
+    expect(addDays("2027-02-28", 1)).toBe("2027-03-01");
+    expect(addDays("2027-03-01", -1)).toBe("2027-02-28");
+  });
+  it("includes leap day exactly once only in leap-year February grids", () => {
+    const leap = monthGrid(2028, 2);
+    const ordinary = monthGrid(2027, 2);
+    expect(leap.filter((day) => day.key === "2028-02-29")).toHaveLength(1);
+    expect(ordinary.filter((day) => day.key === "2027-02-29")).toHaveLength(0);
+    expect(leap.filter((day) => day.inMonth)).toHaveLength(29);
+    expect(ordinary.filter((day) => day.inMonth)).toHaveLength(28);
+  });
   it("places times and multi-day contests in the viewer's timezone", () => {
     expect(minutesIntoDay("2026-10-26T14:35:00Z", "Asia/Kolkata")).toBe(20 * 60 + 5);
     expect(contestDayKeys("2026-10-29T14:30:00Z", "2026-10-29T16:30:00Z", "Asia/Kolkata")).toEqual(["2026-10-29"]);
