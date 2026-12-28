@@ -17,3 +17,9 @@
 .account-link:nth-child(even) .tile{background:#152d33;color:var(--cyan)}
 [data-page="delete-account"]{font-size:13px;color:#ffa6ac}
 @media(max-width:370px){.member button,.hero .primary{padding-inline:8px;font-size:13px}.hero .row{gap:5px}}
+
+#search-box:not([hidden]){display:flex;align-items:center;gap:8px;margin-bottom:14px}
+#query{flex:1;min-width:0;margin-bottom:0}
+#query::-webkit-search-cancel-button{appearance:none}
+#clear-search{flex:none;padding:0 12px;border:1px solid #2b2c39;color:var(--violet);font-size:13px;white-space:nowrap}
+#clear-search[hidden]{display:none}
