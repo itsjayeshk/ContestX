@@ -1,3 +1,4 @@
+import { signIn } from "./member";
 import { readFile } from "node:fs/promises";
 import { PLATFORMS } from "../../types/contest";
 import { expect, test, type Page } from "@playwright/test";
@@ -10,6 +11,7 @@ function trackErrors(page: Page) {
 }
 
 test("landing page answers 'what is next and when'", async ({ page }) => {
+  await signIn(page);
   const errors = trackErrors(page);
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Never miss");
@@ -19,18 +21,25 @@ test("landing page answers 'what is next and when'", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("every navigation link resolves", async ({ page }) => {
-  for (const path of ["/dashboard", "/contests", "/calendar", "/analytics", "/reminders", "/settings", "/login", "/register"]) {
-    const res = await page.goto(path);
-    expect(res?.status(), path).toBe(200);
+test("protected pages redirect before loading data and public support pages work", async ({ page }) => {
+  for (const path of ["/", "/dashboard", "/contests", "/calendar", "/analytics", "/reminders", "/settings", "/admin"]) {
+    await page.goto(path);
+    await expect(page).toHaveURL("/login?next=" + encodeURIComponent(path));
+    await expect(page.getByLabel("Password")).toBeVisible();
+    await expect(page.getByText("Sample E2E Fixture Round")).toHaveCount(0);
   }
-  // Guests get the not-found page for /admin. (Status can be 200 because the response is streamed.)
+  for (const path of ["/login", "/register", "/android-privacy", "/delete-account"]) {
+    await page.goto(path);
+    await expect(page).toHaveURL(path);
+  }
+  await signIn(page);
   await page.goto("/admin");
   await expect(page.getByRole("heading", { name: "This page doesn't exist." })).toBeVisible();
   await expect(page.getByText("Provider health")).toHaveCount(0);
 });
 
 test("contest explorer filters, searches and switches layout", async ({ page }) => {
+  await signIn(page);
   const errors = trackErrors(page);
   await page.goto("/contests");
   await page.getByLabel("Search contests by name").fill("E2E Fixture");
@@ -45,6 +54,7 @@ test("contest explorer filters, searches and switches layout", async ({ page }) 
 });
 
 test("exports only the filtered contests as CSV", async ({ page }) => {
+  await signIn(page);
   await page.goto("/contests?q=E2E");
   const button = page.getByRole("button", { name: "Export CSV" });
   const [download] = await Promise.all([page.waitForEvent("download"), button.click()]);
@@ -56,12 +66,30 @@ test("exports only the filtered contests as CSV", async ({ page }) => {
   await expect(button).toBeDisabled();
 });
 
-test("guests are told reminders need an account", async ({ page }) => {
-  await page.goto("/reminders");
-  await expect(page.getByText("Reminders need an account")).toBeVisible();
-  await page.goto("/contests?q=E2E");
-  await page.getByRole("button", { name: /Save Sample E2E Fixture Round/ }).click();
-  await expect(page.getByText("Sign in to save contests")).toBeVisible();
+test("shared filters survive switching to sign-up and logout revokes feed access", async ({ page }) => {
+  const path = "/contests?q=E2E";
+  const api = page.request;
+  expect((await api.get("/api/contests/e2e-sample/ics")).status()).toBe(401);
+  expect((await api.post("/api/timezone", { data: { timezone: "UTC" } })).status()).toBe(401);
+  await page.goto(path);
+  await page.getByRole("main").getByRole("link", { name: "Create an account" }).click();
+  await page.getByLabel("Email").fill("shared-" + Date.now() + "@example.test");
+  await page.getByLabel("Password").fill("a-long-test-password");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page).toHaveURL(path);
+  await expect(page.getByRole("link", { name: "Sample E2E Fixture Round" })).toBeVisible();
+  expect((await api.get("/api/contests/e2e-sample/ics")).status()).toBe(200);
+  await api.post("/api/auth/logout");
+  expect((await api.get("/api/contests")).status()).toBe(401);
+});
+
+test("sign-in preserves internal return links and ignores outside destinations", async ({ page }) => {
+  await page.goto("/login?next=" + encodeURIComponent("https://example.org/"));
+  const register = page.getByRole("main").getByRole("link", { name: "Create an account" });
+  await expect(register).toHaveAttribute("href", "/register");
+  await page.goto("/register?next=" + encodeURIComponent("/contests?q=E2E"));
+  await page.getByRole("main").getByRole("link", { name: "Sign in" }).click();
+  await expect(page).toHaveURL("/login?next=" + encodeURIComponent("/contests?q=E2E"));
 });
 
 test("register, set reminder defaults, and see scheduled reminders", async ({ page }) => {
@@ -99,6 +127,7 @@ test("register, set reminder defaults, and see scheduled reminders", async ({ pa
 });
 
 test("calendar switches views and opens the detail panel", async ({ page }) => {
+  await signIn(page);
   await page.goto("/calendar");
   await page.getByRole("radio", { name: "Agenda" }).click();
   await page.getByRole("button", { name: /Sample E2E Fixture Round/ }).first().click();
@@ -112,6 +141,7 @@ test("calendar switches views and opens the detail panel", async ({ page }) => {
 });
 
 test("search dialog opens with Ctrl+K", async ({ page }) => {
+  await signIn(page);
   await page.goto("/dashboard");
   await page.keyboard.press("Control+k");
   await page.getByPlaceholder("Find a contest").fill("Fixture");

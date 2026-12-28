@@ -3,7 +3,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { motion } from "motion/react";
 import { Bell, LogOut, Menu, Search, Settings, Shield, User, X } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -35,6 +35,7 @@ export function Navbar({ user }: { user: NavUser | null }) {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {
+    if (!user) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -43,8 +44,11 @@ export function Navbar({ user }: { user: NavUser | null }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [user]);
   useEffect(() => setMobileOpen(false), [pathname]);
+
+  // The auth form has its own links that retain the original destination.
+  if (!user && (pathname === "/login" || pathname === "/register")) return null;
 
   const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
 
@@ -74,19 +78,19 @@ export function Navbar({ user }: { user: NavUser | null }) {
           ))}
         </ul>
         <div className="ml-auto flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setSearchOpen(true)}
-            className="hidden h-9 items-center gap-2 rounded-[var(--radius-control)] border border-line bg-white/[0.02] pl-3 pr-2 text-[13px] text-fog transition-colors hover:border-line-strong hover:text-ink-2 md:inline-flex"
-          >
-            <Search className="size-4" /> Search
-            <kbd className="ml-3 rounded border border-line px-1.5 text-[11px] text-fog-2">Ctrl K</kbd>
-          </button>
-          <Button variant="ghost" size="icon" className="md:hidden" aria-label="Search contests" onClick={() => setSearchOpen(true)}>
-            <Search />
-          </Button>
           {user ? (
             <>
+              <button
+                type="button"
+                onClick={() => setSearchOpen(true)}
+                className="hidden h-9 items-center gap-2 rounded-[var(--radius-control)] border border-line bg-white/[0.02] pl-3 pr-2 text-[13px] text-fog transition-colors hover:border-line-strong hover:text-ink-2 md:inline-flex"
+              >
+                <Search className="size-4" /> Search
+                <kbd className="ml-3 rounded border border-line px-1.5 text-[11px] text-fog-2">Ctrl K</kbd>
+              </button>
+              <Button variant="ghost" size="icon" className="md:hidden" aria-label="Search contests" onClick={() => setSearchOpen(true)}>
+                <Search />
+              </Button>
               <NotificationBell />
               <ProfileMenu user={user} />
             </>
@@ -149,7 +153,7 @@ export function Navbar({ user }: { user: NavUser | null }) {
           </Dialog.Root>
         </div>
       </nav>
-      <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
+      {user && <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} />}
     </header>
   );
 }
@@ -219,13 +223,11 @@ function NotificationBell() {
 }
 
 function ProfileMenu({ user }: { user: NavUser }) {
-  const router = useRouter();
   const initials = (user.name ?? user.email).slice(0, 1).toUpperCase();
   const logout = async () => {
     try {
       await api("/api/auth/logout", { method: "POST" });
-      router.push("/");
-      router.refresh();
+      window.location.replace("/login");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not sign out");
     }

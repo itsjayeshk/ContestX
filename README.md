@@ -2,9 +2,11 @@
 
 [Website](https://contestx.onrender.com) · [Android](android/README.md) · [Contribute](CONTRIBUTING.md) · [Report a bug](https://github.com/itsjayeshk/ContestX/issues/new/choose) · [MIT license](LICENSE)
 
-ContestX is an open-source contest tracker for the web and Android. Browse upcoming rounds, compare start times, save contests and schedule reminders. You can fork, modify, self-host and redistribute it under the MIT license. Keep the copyright and license notice with copies or substantial portions.
+ContestX is an open-source contest tracker for the web and Android. Sign in or create an account on the website to browse upcoming rounds, compare start times, save contests and schedule reminders. You can fork, modify, self-host and redistribute it under the MIT license. Keep the copyright and license notice with copies or substantial portions.
 
 **Android** includes offline schedules, optional sign-in with your website account, synchronized bookmarks, phone alarms, event sharing and calendar shortcuts. Guest bookmarks and local alarms remain on the phone. The Account tab opens the dashboard, full contest explorer, analytics, calendar, reminders and settings inside the app.
+
+The web pages, contest API and individual calendar downloads require a session. Sign-in, registration, privacy, deletion instructions and health checks remain accessible. Subscribed calendars still use their private feed token. Android can fall back to public platform schedules when signed out.
 
 **New here?** Start with the [contributor guide](CONTRIBUTING.md) or [browse issues](https://github.com/itsjayeshk/ContestX/issues). Send security reports privately as described in [SECURITY.md](SECURITY.md).
 

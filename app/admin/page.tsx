@@ -22,8 +22,8 @@ function StatusIcon({ status }: { status: string | null }) {
 }
 
 export default async function AdminPage() {
-  const { user, timezone } = await getViewer();
-  if (!user || user.role !== "ADMIN") notFound();
+  const { user, timezone } = await getViewer("/admin");
+  if (user.role !== "ADMIN") notFound();
 
   const since = new Date(Date.now() - 86_400_000);
   const e = env();

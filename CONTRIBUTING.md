@@ -32,7 +32,7 @@ npm run db:seed:sample
 npm run dev
 ```
 
-Visit http://localhost:3000. Keep the development, test and production databases separate; tests truncate the test database.
+Visit http://localhost:3000 and create a local test account to browse the website. GitHub contributions do not require a production account. Keep the development, test and production databases separate; tests truncate the test database.
 
 Create separate empty databases for development, tests and migration checks. Configure DATABASE_URL, TEST_DATABASE_URL and SHADOW_DATABASE_URL accordingly. Set SESSION_SECRET to a new random value of at least 32 characters. Leave DIRECT_URL empty unless you have a separate migration connection. Never use a shared or production database. Tests truncate the test database.
 

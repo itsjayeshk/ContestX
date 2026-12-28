@@ -10,10 +10,10 @@ export const metadata: Metadata = { title: "Calendar" };
 export const dynamic = "force-dynamic";
 
 export default async function CalendarPage() {
-  const { user, timezone } = await getViewer();
+  const { user, timezone } = await getViewer("/calendar");
   const [contests, freshness] = await Promise.all([loadContests(user, { pastDays: 120 }), loadFreshness()]);
   return (
-    <ContestsProvider initialContests={contests} initialFreshness={freshness} timezone={timezone} signedIn={!!user}>
+    <ContestsProvider initialContests={contests} initialFreshness={freshness} timezone={timezone} signedIn>
       <div className="mx-auto flex max-w-7xl flex-col gap-8 px-4 py-10 sm:px-6">
         <PageHeader title="Calendar">Every contest on the day it runs. Select one for details, reminders and calendar export.</PageHeader>
         <ContestCalendar />
