@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { LogoMark } from "./logo";
+import { ShareButton } from "./share-button";
 
 export function Footer() {
   return (
@@ -9,10 +10,11 @@ export function Footer() {
           <LogoMark className="size-5 opacity-70" />
           <span>Schedules come from each platform. Always confirm times on the contest page.</span>
         </div>
-        <nav aria-label="Footer" className="flex gap-5">
+        <nav aria-label="Footer" className="flex flex-wrap items-center gap-x-5 gap-y-2">
           <Link href="/contests" className="hover:text-ink">Contests</Link>
           <Link href="/settings" className="hover:text-ink">Reminder settings</Link>
           <a href="/api/health" className="hover:text-ink">Status</a>
+          <ShareButton />
         </nav>
       </div>
     </footer>
