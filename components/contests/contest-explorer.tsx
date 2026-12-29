@@ -53,13 +53,13 @@ function downloadCsv(csv: string) {
   setTimeout(() => URL.revokeObjectURL(href), 0);
 }
 
-export function ContestExplorer({ initialParams }: { initialParams: Record<string, string> }) {
+export function ContestExplorer({ accountId, initialParams }: { accountId: string; initialParams: Record<string, string> }) {
   const { contests, timezone, signedIn } = useContests();
   const now = useNow();
   const [filters, setFilters] = useState<ContestFilters>(() => readFilters(new URLSearchParams(initialParams)));
   const [view, setView] = useState<"list" | "grid">(initialParams.view === "grid" ? "grid" : "list");
   const [limit, setLimit] = useState(PAGE);
-  const [availability, setAvailability] = useAvailability(timezone);
+  const [availability, setAvailability] = useAvailability(accountId, timezone);
 
   useEffect(() => writeFilters(filters, view), [filters, view]);
   useEffect(() => setLimit(PAGE), [filters, availability]);

@@ -205,9 +205,13 @@ test("weekly availability is off when the saved hours are unusable or storage is
   const round = page.getByRole("link", { name: "Sample Monday Morning Round" });
   const toggle = page.getByRole("button", { name: "Weekly availability" });
   const nothingFits = page.getByRole("heading", { name: "Nothing fits your weekly availability" });
-  const key = "contestx.availability";
-  const save = (text: string) => page.evaluate(([k, v]) => localStorage.setItem(k, v), [key, text]);
   await page.goto("/contests?q=Monday+Morning");
+  // Saved once, because the key belongs to the account.
+  await toggle.click();
+  await page.getByRole("switch", { name: "Only show contests that fit my week" }).click();
+  await expect(nothingFits).toBeVisible();
+  const key = await page.evaluate(() => Object.keys(localStorage)[0]);
+  const save = (text: string) => page.evaluate(([k, v]) => localStorage.setItem(k, v), [key, text]);
   for (const saved of ["{broken", JSON.stringify({ version: 2, enabled: true })]) {
     await save(saved);
     await page.reload();
@@ -236,6 +240,52 @@ test("weekly availability is off when the saved hours are unusable or storage is
   await page.getByRole("switch", { name: "Only show contests that fit my week" }).click();
   await expect(nothingFits).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("weekly availability stays with its account when another one signs in on the same device", async ({ page }) => {
+  const round = page.getByRole("link", { name: "Sample Monday Morning Round" });
+  const toggle = page.getByRole("button", { name: "Weekly availability" });
+  const only = page.getByRole("switch", { name: "Only show contests that fit my week" });
+  const nothingFits = page.getByRole("heading", { name: "Nothing fits your weekly availability" });
+  const email = `hours-${Date.now()}@example.test`;
+  const password = "a-long-test-password";
+  // From an address of its own, the other tests need all the sign-ups that one address has.
+  const created = await page.request.post("/api/auth/register", { data: { email, password, timezone: "Asia/Kolkata" }, headers: { "x-forwarded-for": "198.51.100.46" } });
+  expect(created.ok()).toBeTruthy();
+  await page.goto("/contests?q=Monday+Morning");
+  await toggle.click();
+  await only.click();
+  await expect(nothingFits).toBeVisible();
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await expect(page).toHaveURL("/login");
+
+  // The next one starts without hours, and saves some.
+  await signIn(page);
+  await page.goto("/contests?q=Monday+Morning");
+  await toggle.click();
+  await expect(only).not.toBeChecked();
+  await expect(round).toBeVisible();
+  await only.click();
+  await page.getByRole("group", { name: "Monday" }).getByRole("switch", { name: "All day" }).click();
+  await expect(toggle).toHaveText("Weekly availability: on");
+  await expect(round).toBeVisible();
+
+  // Back in the first account, its own hours are still there. No sign-out here, other tests use the session.
+  await page.context().clearCookies();
+  await page.goto("/login?next=" + encodeURIComponent("/contests?q=Monday+Morning"));
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(nothingFits).toBeVisible();
+
+  // Deleting the account takes its hours along, and only those.
+  await page.goto("/delete-account");
+  await page.getByLabel(/Current password/).fill(password);
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: /Permanently/ }).click();
+  await expect(page).toHaveURL("/login");
+  expect(await page.evaluate(() => Object.keys(localStorage))).toHaveLength(1);
 });
 
 test("shared filters survive switching to sign-up and logout revokes feed access", async ({ page }) => {
