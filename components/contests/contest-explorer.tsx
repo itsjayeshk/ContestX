@@ -8,35 +8,14 @@ import { EmptyState } from "@/components/ui/empty";
 import { useNow } from "@/hooks/use-now";
 import { contestsToCsv } from "@/lib/contests-csv";
 import { DEFAULT_FILTERS, filterContests, type ContestFilters } from "@/lib/filter-contests";
-import { PLATFORMS, type ContestPhase, type PlatformId } from "@/types/contest";
+import { readFilters, serializeFilters } from "@/lib/contest-filter-params";
 import { ContestCard, ContestRow } from "./contest-card";
 import { ContestFiltersBar } from "./contest-filters";
 
 const PAGE = 24;
 
-function readFilters(sp: URLSearchParams): ContestFilters {
-  const platforms = (sp.get("platform")?.split(",").filter((p): p is PlatformId => (PLATFORMS as readonly string[]).includes(p)) ?? []) as PlatformId[];
-  const phases = (sp.get("status")?.split(",").filter((p): p is ContestPhase => ["upcoming", "ongoing", "ended"].includes(p)) ?? []) as ContestPhase[];
-  return {
-    platforms: platforms.length ? platforms : DEFAULT_FILTERS.platforms,
-    phases: phases.length ? phases : DEFAULT_FILTERS.phases,
-    range: (["any", "today", "7d", "30d"].includes(sp.get("range") ?? "") ? sp.get("range") : "any") as ContestFilters["range"],
-    query: sp.get("q") ?? "",
-    sort: (["soonest", "latest", "platform"].includes(sp.get("sort") ?? "") ? sp.get("sort") : "soonest") as ContestFilters["sort"],
-    savedOnly: sp.get("saved") === "1",
-  };
-}
-
 function writeFilters(f: ContestFilters, view: string) {
-  const sp = new URLSearchParams();
-  if (f.platforms.length !== PLATFORMS.length) sp.set("platform", f.platforms.join(","));
-  if (f.phases.join() !== DEFAULT_FILTERS.phases.join()) sp.set("status", f.phases.join(","));
-  if (f.range !== "any") sp.set("range", f.range);
-  if (f.query) sp.set("q", f.query);
-  if (f.sort !== "soonest") sp.set("sort", f.sort);
-  if (f.savedOnly) sp.set("saved", "1");
-  if (view !== "list") sp.set("view", view);
-  const qs = sp.toString();
+  const qs = serializeFilters(f, view).toString();
   window.history.replaceState(null, "", qs ? `?${qs}` : window.location.pathname);
 }
 
