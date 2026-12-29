@@ -57,7 +57,7 @@ function Panel({ value, onChange, total, fitting }: EditorProps) {
             Only show contests that fit my week
           </label>
           <p id="availability-hint" className="mt-0.5 text-[13px] text-fog">
-            A contest has to be inside your hours from start to end. Your hours stay in this browser.
+            A contest has to be inside your hours from start to end.
           </p>
         </div>
         <Switch
@@ -95,9 +95,12 @@ function Panel({ value, onChange, total, fitting }: EditorProps) {
         <p role="status" className="text-[13px] text-fog num">
           {value.enabled ? `Contests that fit your week: ${fitting} of ${total}.` : "Off. Your hours do not change the list."}
         </p>
-        <Button size="sm" onClick={() => onChange(null)}>
+        <Button size="sm" aria-describedby="availability-storage" onClick={() => onChange(null)}>
           Reset availability
         </Button>
+        <p id="availability-storage" className="w-full text-[13px] text-fog">
+          Your hours are saved in this browser and stay here after you sign out. On a shared computer, use Reset availability before you leave.
+        </p>
       </div>
     </section>
   );

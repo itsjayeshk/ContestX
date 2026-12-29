@@ -144,7 +144,9 @@ test("weekly availability works with the keyboard alone and survives a reload", 
   await expect(toggle).toBeFocused();
   await expect(toggle).toHaveText("Weekly availability");
 
-  await tabTo(panel.getByRole("button", { name: "Reset availability" }));
+  const reset = panel.getByRole("button", { name: "Reset availability" });
+  await expect(reset).toHaveAccessibleDescription(/stay here after you sign out\. On a shared computer, use Reset availability/);
+  await tabTo(reset);
   await page.keyboard.press("Enter");
   await expect(monday.getByRole("switch", { name: "All day" })).not.toBeChecked();
   await expect(panel.getByLabel("Timezone of these hours")).toHaveValue("Asia/Kolkata");
