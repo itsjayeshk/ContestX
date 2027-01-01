@@ -6,7 +6,7 @@ import java.net.*;
 import java.nio.charset.StandardCharsets;
 import org.json.JSONObject;
 
-/** Only the ContestX host receives the session. Never send it to schedule providers or JS. */
+/** Session cookies only travel to the fixed first-party API. */
 final class Member {
     private Member() {}
 
@@ -20,31 +20,41 @@ final class Member {
         return "";
     }
 
-    static JSONObject request(String session, String id, boolean save) throws Exception {
-        if (session.isEmpty()) return new JSONObject();
-        String path = id == null ? "/api/contests" : "/api/bookmarks";
+    static JSONObject request(String session, JSONObject edit) throws Exception {
+        if (session.isEmpty()) return envelope(401, null);
+        String path = edit == null ? "/api/bookmark-sync" : "/api/bookmarks";
         HttpURLConnection c = (HttpURLConnection)new URL(Account.SITE + path).openConnection();
         try {
             c.setUseCaches(false);
             c.setInstanceFollowRedirects(false);
-            c.setConnectTimeout(15000);
-            c.setReadTimeout(45000);
-            c.setRequestProperty("Cookie",session);
-            if (id != null) {
+            c.setConnectTimeout(10000);
+            c.setReadTimeout(30000);
+            c.setRequestProperty("Cookie", session);
+            if (edit != null) {
                 c.setRequestMethod("POST");
-                c.setRequestProperty("Origin",Account.SITE);
-                c.setRequestProperty("Content-Type","application/json");
+                c.setRequestProperty("Origin", Account.SITE);
+                c.setRequestProperty("Content-Type", "application/json");
                 c.setDoOutput(true);
-                byte[] body = new JSONObject().put("contestId",id).put("bookmarked",save).toString().getBytes(StandardCharsets.UTF_8);
-                try(OutputStream out=c.getOutputStream()){ out.write(body); }
+                try (OutputStream out = c.getOutputStream()) {
+                    out.write(edit.toString().getBytes(StandardCharsets.UTF_8));
+                }
             }
-            if(c.getResponseCode()!=200) throw new IOException();
-            StringBuilder data=new StringBuilder();
-            try(BufferedReader in=new BufferedReader(new InputStreamReader(c.getInputStream(),StandardCharsets.UTF_8))){
-                String line;
-                while((line=in.readLine())!=null) data.append(line);
+            int status = c.getResponseCode();
+            InputStream stream = status < 400 ? c.getInputStream() : c.getErrorStream();
+            JSONObject data = null;
+            if (stream != null) {
+                StringBuilder text = new StringBuilder();
+                try (BufferedReader in = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = in.readLine()) != null) text.append(line);
+                }
+                try { data = new JSONObject(text.toString()); } catch (Exception ignored) {}
             }
-            return new JSONObject(data.toString());
+            return envelope(status, data);
         } finally { c.disconnect(); }
+    }
+
+    static JSONObject envelope(int status, JSONObject data) throws Exception {
+        return new JSONObject().put("status", status).put("data", data == null ? JSONObject.NULL : data);
     }
 }

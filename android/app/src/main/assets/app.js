@@ -1,4 +1,5 @@
 import {names,sources,agenda,refresh,countdown,duration} from './schedule.js'
+import {queueEdit,prepareEdit,mergeSnapshot,settleEdit,retryDelay} from './bookmark-sync.js'
 const $=s=>document.querySelector(s), view=$('#view'), query=$('#query'), searchBox=$('#search-box'), clearSearch=$('#clear-search')
 const paths={
  Account:'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M4 21v-2a8 6 0 0 1 16 0v2',
@@ -21,44 +22,102 @@ const date=(t,opts)=>new Date(t).toLocaleDateString('en-US',opts||{weekday:'shor
 const time=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})
 const same=(a,b)=>new Date(a).toDateString()===new Date(b).toDateString()
 function toast(t){$('#toast').hidden=false;$('#toast').textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('#toast').hidden=true,3400)}
-// Account data is memory-only. A new request invalidates responses from older sessions.
-let viewer='', cloud=new Map(), serial=0, pending=false, unavailable=false, timeout
-const marked=c=>viewer?!!cloud.get(c.key)?.bookmarked:!!saved[c.key]
-function requestMember(id='',save=false){
- if(!Device.member)return
- pending=true
- const current=++serial
- clearTimeout(timeout)
- timeout=setTimeout(()=>window.memberResult(current,null),65000)
- Device.member(current,id,save)
+// Guest saves remain in localStorage. Account data is bound to the verified native session.
+const emptyState=()=>({accountId:'',records:[],queue:[]})
+function readBookmarks(){
+ try {const data=JSON.parse(Device.bookmarkState());return data.accountId?data:emptyState()}catch{return emptyState()}
+}
+let bookmarkState=readBookmarks(),viewer=bookmarkState.accountId,cloud=new Map(),pendingIds=new Set()
+let serial=0,active=null,pending=false,unavailable=false,verified=false,retryTimer,requestTimer,failures=0
+function rebuildCloud(){
+ viewer=bookmarkState.accountId
+ const edits=new Map(bookmarkState.queue.map(e=>[e.id,e.desired]))
+ pendingIds=new Set(edits.keys())
+ cloud=new Map(bookmarkState.records.map(r=>[r.url.replace(/\/$/,''),{...r,bookmarked:edits.get(r.id)??r.bookmarked}]))
+}
+rebuildCloud()
+const marked=c=>viewer?!!cloud.get(c.key)&&cloud.get(c.key).bookmarked:!!saved[c.key]
+function persistBookmarks(){
+ if(!viewer)return true
+ const keys=new Set(rows.map(c=>c.key)), queued=new Set(bookmarkState.queue.map(e=>e.id))
+ const records=bookmarkState.records.filter(r=>r.url.startsWith('https://')&&(keys.has(r.url.replace(/\/$/,''))||queued.has(r.id)))
+ const payload={...bookmarkState,records}
+ if(Device.saveBookmarkState(viewer,JSON.stringify(payload)))return true
+ bookmarkState=readBookmarks();rebuildCloud();verified=false
+ return false
+}
+function retryBookmarks(){
+ clearTimeout(retryTimer)
+ const delay=retryDelay(failures++)
+ retryTimer=setTimeout(loadMember,delay)
+}
+function startRequest(kind,edit){
+ const n=++serial
+ active={serial:n,kind,edit,account:viewer}
+ pending=kind==='fetch'
+ clearTimeout(requestTimer)
+ requestTimer=setTimeout(()=>window.bookmarkResult(n,null),45000)
+ if(kind==='fetch')Device.bookmarkFetch(n)
+ else Device.bookmarkApply(n,edit.id,edit.sentDesired,viewer,edit.version,edit.operationId)
 }
 function loadMember(){
- viewer='';cloud.clear()
- requestMember()
+ clearTimeout(retryTimer);clearTimeout(requestTimer)
+ ++serial;active=null;verified=false
+ bookmarkState=readBookmarks();rebuildCloud()
+ startRequest('fetch')
 }
-window.memberResult=(number,data)=>{
- if(number!==serial||!pending)return
- clearTimeout(timeout)
- pending=false
- unavailable=!data
- if(!data){
-  viewer='';cloud.clear()
-  toast('Account sync failed. Check your connection and refresh.')
- }else if(data.ok){
-  toast(data.bookmarked?'Saved to your account':'Removed from your account')
-  loadMember()
- }else{
-  viewer=data.viewer||''
-  cloud=new Map((data.contests||[]).map(c=>[c.url.replace(/\/$/,''),c]))
+function pumpBookmarks(){
+ if(active||!verified||!viewer||!bookmarkState.queue.length)return
+ const id=bookmarkState.queue[0].id
+ const bytes=crypto.getRandomValues(new Uint8Array(16))
+ const operationId=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('')
+ bookmarkState=prepareEdit(bookmarkState,id,operationId)
+ if(!persistBookmarks())return
+ startRequest('edit',bookmarkState.queue.find(e=>e.id===id))
+}
+window.bookmarkResult=(number,response)=>{
+ if(!active||number!==active.serial)return
+ const request=active
+ clearTimeout(requestTimer);active=null;pending=false
+ const status=response?.status||0,data=response?.data
+ if(status===401){
+  bookmarkState=readBookmarks();rebuildCloud();verified=false;unavailable=false
+  if(request.account)toast('Session expired. Sign in to sync bookmarks.')
+  render();return
  }
- render()
+ if(status===403){verified=false;retryBookmarks();render();return}
+ if(status===200&&request.kind==='fetch'&&data?.accountId&&Array.isArray(data.bookmarks)){
+  const records=data.bookmarks.filter(r=>typeof r.id==='string'&&typeof r.url==='string'&&r.url.startsWith('https://')&&Number.isInteger(r.version)&&r.version>=0)
+  const oldCount=bookmarkState.queue.length
+  bookmarkState=mergeSnapshot(bookmarkState,data.accountId,records)
+  if(oldCount>bookmarkState.queue.length)toast('Some pending bookmarks changed on the server and were refreshed.')
+  verified=true;unavailable=false;failures=0;rebuildCloud()
+  persistBookmarks();render();pumpBookmarks();return
+ }
+ if(request.kind==='edit'&&request.account===viewer&&
+   (status===404||((status===200||status===409)&&typeof data?.bookmarked==='boolean'&&Number.isInteger(data.version)))){
+  bookmarkState=settleEdit(bookmarkState,request.edit,status,data,request.account)
+  if(status===409)toast('Web bookmark change kept.')
+  if(status===404)toast('This contest is no longer available.')
+  rebuildCloud();persistBookmarks();render();pumpBookmarks();return
+ }
+ verified=false;unavailable=true;retryBookmarks();render()
 }
 function toggleMember(c){
+ const current=readBookmarks()
+ if(current.accountId!==viewer){loadMember();render();return toast('Account changed. Refreshing bookmarks.')}
  const record=cloud.get(c.key)
  if(!record)return toast('This round is not on the server yet. Refresh later.')
- requestMember(record.id,!record.bookmarked)
- toast('Updating bookmark…')
+ const desired=!record.bookmarked
+ const next=queueEdit(bookmarkState,record.id,desired,active?.kind==='edit'?active.edit.id:'')
+ bookmarkState=next
+ if(!persistBookmarks())return toast('Unable to save this account change.')
+ rebuildCloud();render()
+ toast(desired?'Bookmark pending sync':'Removal pending sync')
+ pumpBookmarks()
 }
+window.addEventListener('online',()=>{loadMember();render()})
+window.addEventListener('offline',()=>{verified=false;unavailable=true;render()})
 function accountPage(){
  const items=[
   ['dashboard','Dashboard','Your next round and activity','Schedule'],
@@ -70,7 +129,7 @@ function accountPage(){
  ]
  const links=items.map(([path,title,hint,symbol])=>`<button class="account-link" data-page="${path}"><span class="tile">${icon(symbol)}</span><span><b>${title}</b><small>${hint}</small></span><i></i>${icon('next',false,16)}</button>`).join('')
  const guest=`<h3>One account, every device</h3><p>Sign in with your ContestX email to sync bookmarks and manage reminders.</p><div class="row"><button class="primary" data-page="login">Sign in</button><button class="square" data-page="register">Create account</button></div>`
- const member=`<h3>${esc(viewer)}</h3><p>Signed in · ${[...cloud.values()].filter(c=>c.bookmarked).length} saved in your schedule</p><button class="primary" data-page="dashboard">Open dashboard ${icon('next',false,16)}</button>`
+ const member=`<h3>Member</h3><p>Signed in · ${[...cloud.values()].filter(c=>c.bookmarked).length} saved · ${bookmarkState.queue.length} pending</p><button class="primary" data-page="dashboard">Open dashboard ${icon('next',false,16)}</button>`
  return `<h1>Account</h1><section class="hero member">${art}<div class="kicker">${unavailable?'OFFLINE':pending?'CONNECTING…':viewer?'CONTESTX MEMBER':'GUEST MODE'}</div>${viewer?member:guest}</section>
  <div class="panel tools">${links}</div>
  <p>Account tools require internet. To sign out, open Dashboard and tap your profile icon. Phone alerts and guest bookmarks stay on this device.</p>
@@ -84,7 +143,7 @@ function plan(){
 async function sync(){
  if(loading)return
  loadMember();loading=true;last=Date.now();$('#reload').className='busy';render()
- try{cache=await refresh(cache);write('cache',cache);rows=agenda(cache);plan()}
+ try{cache=await refresh(cache);write('cache',cache);rows=agenda(cache);persistBookmarks();plan()}
  finally{loading=false;$('#reload').className='';render()}
 }
 const art=`<svg class="art" width="245" height="245" viewBox="-125 -125 250 250" fill="none"><g transform="rotate(-34)" stroke="#b8aaff">${[42,55,68,81,94,107,120].map(r=>'<ellipse rx="'+r+'" ry="'+(r*.54)+'" opacity=".45"/>').join('')}<circle cx="94" r="5" fill="#80f4ff"/><circle cx="-55" r="3" fill="#e5ddff"/></g></svg>`
@@ -96,7 +155,8 @@ function card(c,hero=false){
  const brand=`<span class="brand" style="--c:${colors[c.platform]}">${names[c.platform]}</span>`
  const conflict=c.end>Date.now()&&marked(c)&&rows.find(o=>o.key!==c.key&&marked(o)&&o.end>Date.now()&&o.start<c.end&&c.start<o.end)
  const clash=conflict?`<p class="warn">Overlaps with ${esc(conflict.name)}</p>`:''
- const title=`<h3>${esc(c.name)}</h3><div class="sub">${date(c.start)} · ${time(c.start)} · ${duration(c)}</div>${clash}`
+ const syncStatus=viewer&&pendingIds.has(cloud.get(c.key)?.id)?'<small>Bookmark pending sync</small>':''
+ const title=`<h3>${esc(c.name)}</h3>${syncStatus}<div class="sub">${date(c.start)} · ${time(c.start)} · ${duration(c)}</div>${clash}`
  const link=`<a class="${hero?'primary':''}" href="${esc(c.url)}">Open contest ${icon('arrow',false,16)}</a>`
  if(hero)return `<section class="hero">${art}<div class="kicker">${live?'LIVE NOW':'UP NEXT'}</div><div class="counter" data-clock="${live?c.end:c.start}">${countdown((live?c.end:c.start)-Date.now())}</div><small>${live?'remaining':'until start'} · ${names[c.platform]}</small>${title}<div class="row">${link}${buttons}</div>${actions}</section>`
  return `<section class="card"><div class="row">${brand}<i></i>${buttons}</div>${title}<div class="slot line"><small>${live?'Live now':future?'Upcoming':'Ended'} · ${same(c.start,c.end)?'Ends':date(c.end)} ${time(c.end)}</small><i></i>${link}</div>${actions}</section>`
@@ -128,7 +188,7 @@ function render(){
  }else{
   html='<h1>'+tab+'</h1>'
   if(tab==='Calendar'){html+=calendar();list=rows.filter(c=>same(c.start,day))}
-  if(tab==='Saved'){html+=viewer?'<p>Synced with ContestX · Guest saves stay separate.</p><button class="on" data-page="reminders">View account reminders '+icon('next')+'</button>':'<p>Bookmarks saved on this phone</p>';list=rows.filter(marked).sort((a,b)=>(a.end<=now)-(b.end<=now))}
+  if(tab==='Saved'){html+=viewer?'<p>Account bookmarks · '+bookmarkState.queue.length+' pending sync · Guest saves stay separate.</p><button class="on" data-page="reminders">View account reminders '+icon('next')+'</button>':'<p>Bookmarks saved on this phone</p>';list=rows.filter(marked).sort((a,b)=>(a.end<=now)-(b.end<=now))}
   if(tab==='Alerts'){html+=settings();list=rows.filter(c=>alerts[c.key]&&c.start-offset*60000>now)}
  }
  html+=`<button class="status ${failed.length?'warn':''}" id="status">${esc(status)}</button>`
@@ -158,7 +218,7 @@ document.addEventListener('click',e=>{
  if(d.month)day=new Date(day.getFullYear(),day.getMonth()+Number(d.month),1)
  if(d.date)day.setDate(Number(d.date))
  if(d.save){
-  if(pending)return toast('Checking your account…')
+  if(!viewer&&(pending||Device.hasSession()))return toast('Connect to verify your account before saving.')
   if(viewer)return toggleMember(rows[d.save])
   const k=rows[d.save].key
   if(saved[k])delete saved[k];else saved[k]=true

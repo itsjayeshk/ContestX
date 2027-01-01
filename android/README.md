@@ -32,3 +32,27 @@ On the first run this creates a new upload key and a password encrypted with Win
 ## Using your own server
 
 Deploy the web project over HTTPS first. Change Account.SITE and its exact host check in Account.java, the allowed host in Main.java and the privacy link in assets/app.js to your own deployment. Update the support contact, Play package and signing key before distributing a fork. Keep the local contestx.invalid origin separate from the online account origin. Never add Device to the online WebView. The server handles passwords and sets an HttpOnly session cookie. The native client attaches that cookie only to fixed, same-site API calls with redirects disabled.
+
+## Offline account bookmarks
+
+After a successful online account refresh, cached contests can be bookmarked offline. The app stores the account ID, contest ID and URL, bookmark state and revision for cached contests, plus pending desired states. An operation ID and its submitted value are saved before a request is sent so a lost response can be retried safely. Guest bookmarks remain in their existing separate store.
+
+The native store binds this data to a fingerprint of the current session cookie. The cookie itself never enters the edit queue or JavaScript. Changing or removing the cookie clears the bound data. A server 401 clears it too. An expired session cannot be detected while offline, so pending edits are held until the server verifies the session again. Signing out or switching accounts discards the previous queue. The server also checks the expected account ID on every Android write.
+
+The server retains a revision after a bookmark is removed. Web writes advance that revision. Android writes compare their base revision while holding a database row lock. If the web changed the same bookmark, the server wins and Android refreshes the displayed value. Unrelated bookmarks do not conflict. A repeated operation ID returns its previous result unless another edit has since advanced the revision. Network failures retry with exponential backoff, up to five minutes. Missing contests are removed from the queue.
+
+Deploy migration 0003 and the web API before distributing the updated Android app. Older web clients continue using the same bookmark endpoint.
+
+### Emulator walkthrough
+
+Use an isolated staging server with HTTPS and a test database. Apply migrations, seed sample-independent contests, and configure a local debug build to use the staging host as described in the Android guide. Use a trusted certificate on the emulator. Do not use a production account for this exercise.
+
+1. Start an Android 26 or newer emulator and record its API level with `adb shell getprop ro.build.version.sdk`. Build and install the debug APK with `adb install -r android/build/ContestX.apk`.
+2. Sign in through Account, return to the app, and refresh while online. Verify a server-backed contest is available.
+3. Disable Wi-Fi and mobile data with `adb shell svc wifi disable` and `adb shell svc data disable`. Save and remove a cached contest. Check the Saved tab and pending count after each action.
+4. Save it again, force-stop the app with `adb shell am force-stop com.itsjayeshk.contestx`, and reopen it. Confirm the pending state survives.
+5. Restore connectivity. Verify the bookmark appears on the web. Repeat reconnecting and confirm it is not applied twice.
+6. Repeat with a web edit to the same contest while Android is offline. Reconnect and verify the web value wins. Also test a deleted contest and a request interrupted after submission.
+7. Repeat with a second account and with an expired session. Verify no pending edits appear or are submitted to the other account. Guest saves should remain separate.
+
+Run the local state tests with `node --test android/bookmark-sync.test.mjs android/schedule.test.mjs`. Run the database tests against the isolated migrated test database with `npm run test:integration -- tests/integration/bookmark-revision.test.ts`.
