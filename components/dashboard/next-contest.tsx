@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo } from "react";
 import { useContests } from "@/components/providers/contests-provider";
 import { CountdownClock } from "@/components/contests/countdown";
-import { CalendarMenu, ReminderControl, BookmarkButton } from "@/components/contests/contest-actions";
+import { CalendarMenu, PosterButton, ReminderControl, BookmarkButton } from "@/components/contests/contest-actions";
 import { PlatformMark } from "@/components/contests/platform-mark";
 import { SampleBadge, ScheduleChange } from "@/components/contests/contest-card";
 import { buttonVariants } from "@/components/ui/button-variants";
@@ -137,6 +137,7 @@ export function NextContest() {
           {live ? "Open contest" : "Register on platform"} <ArrowUpRight />
         </a>
         <CalendarMenu contest={featured} />
+        <PosterButton contest={featured} />
         <ReminderControl contest={featured} />
         <BookmarkButton contest={featured} />
         <Link href="/contests" className={cn(buttonVariants({ variant: "link" }), "ml-auto text-[13px]")}>
