@@ -45,6 +45,15 @@ export function settleEdit(state, sent, status, result, accountId) {
 export function retryDelay(failures) {
   return Math.min(2000 * 2 ** Math.min(failures, 8), 300000)
 }
+
+// Fetching successfully does not mean a queued write succeeded.
+export class BookmarkRetry {
+  constructor() { this.reset() }
+  reset() { this.failures = { fetch: 0, edit: 0 } }
+  failure(kind) { return retryDelay(this.failures[kind]++) }
+  success(kind) { this.failures[kind] = 0 }
+}
+
 export function isBookmarked(state, id) {
   return state.queue.find(e => e.id === id)?.desired
     ?? state.records.find(r => r.id === id)?.bookmarked ?? false

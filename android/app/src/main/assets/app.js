@@ -1,5 +1,5 @@
 import {names,sources,agenda,refresh,countdown,duration} from './schedule.js'
-import {queueEdit,prepareEdit,mergeSnapshot,settleEdit,retryDelay} from './bookmark-sync.js'
+import {queueEdit,prepareEdit,mergeSnapshot,settleEdit,BookmarkRetry} from './bookmark-sync.js'
 const $=s=>document.querySelector(s), view=$('#view'), query=$('#query'), searchBox=$('#search-box'), clearSearch=$('#clear-search')
 const paths={
  Account:'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M4 21v-2a8 6 0 0 1 16 0v2',
@@ -28,7 +28,8 @@ function readBookmarks(){
  try {const data=JSON.parse(Device.bookmarkState());return data.accountId?data:emptyState()}catch{return emptyState()}
 }
 let bookmarkState=readBookmarks(),viewer=bookmarkState.accountId,cloud=new Map(),pendingIds=new Set()
-let serial=0,active=null,pending=false,unavailable=false,verified=false,retryTimer,requestTimer,failures=0
+let serial=0,active=null,pending=false,unavailable=false,verified=false,retryTimer,requestTimer
+const retries=new BookmarkRetry()
 function rebuildCloud(){
  viewer=bookmarkState.accountId
  const edits=new Map(bookmarkState.queue.map(e=>[e.id,e.desired]))
@@ -46,9 +47,9 @@ function persistBookmarks(){
  bookmarkState=readBookmarks();rebuildCloud();verified=false
  return false
 }
-function retryBookmarks(){
+function retryBookmarks(kind){
  clearTimeout(retryTimer)
- const delay=retryDelay(failures++)
+ const delay=retries.failure(kind)
  retryTimer=setTimeout(loadMember,delay)
 }
 function startRequest(kind,edit){
@@ -81,27 +82,30 @@ window.bookmarkResult=(number,response)=>{
  clearTimeout(requestTimer);active=null;pending=false
  const status=response?.status||0,data=response?.data
  if(status===401){
+  retries.reset()
   bookmarkState=readBookmarks();rebuildCloud();verified=false;unavailable=false
   if(request.account)toast('Session expired. Sign in to sync bookmarks.')
   render();return
  }
- if(status===403){verified=false;retryBookmarks();render();return}
+ if(status===403){verified=false;retryBookmarks(request.kind);render();return}
  if(status===200&&request.kind==='fetch'&&data?.accountId&&Array.isArray(data.bookmarks)){
   const records=data.bookmarks.filter(r=>typeof r.id==='string'&&typeof r.url==='string'&&r.url.startsWith('https://')&&Number.isInteger(r.version)&&r.version>=0)
   const oldCount=bookmarkState.queue.length
   bookmarkState=mergeSnapshot(bookmarkState,data.accountId,records)
   if(oldCount>bookmarkState.queue.length)toast('Some pending bookmarks changed on the server and were refreshed.')
-  verified=true;unavailable=false;failures=0;rebuildCloud()
+  if(viewer!==bookmarkState.accountId)retries.reset()
+  verified=true;unavailable=false;retries.success('fetch');rebuildCloud()
   persistBookmarks();render();pumpBookmarks();return
  }
  if(request.kind==='edit'&&request.account===viewer&&
    (status===404||((status===200||status===409)&&typeof data?.bookmarked==='boolean'&&Number.isInteger(data.version)))){
+  retries.success('edit')
   bookmarkState=settleEdit(bookmarkState,request.edit,status,data,request.account)
   if(status===409)toast('Web bookmark change kept.')
   if(status===404)toast('This contest is no longer available.')
   rebuildCloud();persistBookmarks();render();pumpBookmarks();return
  }
- verified=false;unavailable=true;retryBookmarks();render()
+ verified=false;unavailable=true;retryBookmarks(request.kind);render()
 }
 function toggleMember(c){
  const current=readBookmarks()
