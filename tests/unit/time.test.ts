@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contestPhase, countdown, dayKey, formatDuration, formatTime, isValidTimezone } from "@/lib/time";
+import { canonicalTimezoneId, comparisonTimezoneOptions, contestPhase, countdown, dayKey, formatDuration, formatNumericOffset, formatTime, isValidTimezone, listTimezones, loadComparisonTimezones, normalizeTimezoneIdentifier, parseComparisonTimezones, runtimeTimezoneId, saveComparisonTimezones, zoneOffsetMinutes } from "@/lib/time";
 import { reminderMessage } from "@/lib/notify/templates";
 
 describe("time helpers", () => {
@@ -36,6 +36,94 @@ describe("time helpers", () => {
     expect(dayKey("2026-11-01T03:59:00Z", "America/New_York")).toBe("2026-10-31");
   });
 
+  it("formats both sides of a spring DST transition using the offset at each instant", () => {
+    const start = new Date("2026-03-08T06:30:00Z");
+    const end = new Date("2026-03-08T07:30:00Z");
+    expect(formatTime(start, "America/New_York")).toBe("01:30");
+    expect(formatTime(end, "America/New_York")).toBe("03:30");
+    expect(zoneOffsetMinutes("America/New_York", start)).toBe(-300);
+    expect(zoneOffsetMinutes("America/New_York", end)).toBe(-240);
+    expect(formatNumericOffset("America/New_York", start)).toBe("UTC-05:00");
+    expect(formatNumericOffset("America/New_York", end)).toBe("UTC-04:00");
+    expect(dayKey(start, "America/New_York")).toBe("2026-03-08");
+    expect(dayKey(end, "America/New_York")).toBe("2026-03-08");
+  });
+
+  it("formats quarter-hour and half-hour zones", () => {
+    const instant = "2026-10-26T00:00:00Z";
+    expect(formatTime(instant, "Asia/Kolkata")).toBe("05:30");
+    expect(formatTime(instant, "Asia/Kathmandu")).toBe("05:45");
+    expect(zoneOffsetMinutes("Asia/Kolkata", new Date(instant))).toBe(330);
+    expect(zoneOffsetMinutes("Asia/Kathmandu", new Date(instant))).toBe(345);
+    expect(formatNumericOffset("Asia/Kolkata", new Date(instant))).toBe("UTC+05:30");
+    expect(formatNumericOffset("Asia/Kathmandu", new Date(instant))).toBe("UTC+05:45");
+  });
+
+  it("shows an overnight contest's different local end date", () => {
+    const start = "2026-10-26T17:30:00Z";
+    const end = "2026-10-26T18:30:00Z";
+    expect(formatTime(start, "Asia/Kolkata")).toBe("23:00");
+    expect(formatTime(end, "Asia/Kolkata")).toBe("00:00");
+    expect(dayKey(start, "Asia/Kolkata")).toBe("2026-10-26");
+    expect(dayKey(end, "Asia/Kolkata")).toBe("2026-10-27");
+    expect(dayKey(start, "America/Los_Angeles")).toBe("2026-10-26");
+    expect(dayKey(end, "America/Los_Angeles")).toBe("2026-10-26");
+  });
+
+  it("deduplicates runtime timezone aliases for the viewer and saved choices", () => {
+    expect(canonicalTimezoneId("Asia/Kolkata")).toBe(canonicalTimezoneId("Asia/Calcutta"));
+    expect(canonicalTimezoneId("US/Eastern")).toBe(canonicalTimezoneId("America/New_York"));
+    expect(parseComparisonTimezones(JSON.stringify(["Asia/Calcutta", "Asia/Kathmandu", "Asia/Kolkata"]), "Asia/Kolkata")).toEqual([canonicalTimezoneId("Asia/Kathmandu")]);
+    expect(parseComparisonTimezones(JSON.stringify(["Asia/Kolkata"]), "Asia/Calcutta")).toEqual([]);
+    expect(parseComparisonTimezones(JSON.stringify(["US/Eastern"]), "America/New_York")).toEqual([]);
+  });
+
+  it("normalizes additional links when resolvedOptions preserves the supplied identifier", () => {
+    // Pass the identifiers returned by resolvedOptions in an engine that preserves aliases.
+    expect(normalizeTimezoneIdentifier("Asia/Katmandu")).toBe(normalizeTimezoneIdentifier("Asia/Kathmandu"));
+    expect(normalizeTimezoneIdentifier("Europe/Kiev")).toBe(normalizeTimezoneIdentifier("Europe/Kyiv"));
+  });
+
+  it("keeps the accepted old ID when an older ICU rejects its renamed target", () => {
+    const oldRuntimeSupport = (timezone: string) => timezone === "Europe/Kiev";
+    expect(runtimeTimezoneId("Europe/Kiev", oldRuntimeSupport)).toBe("Europe/Kiev");
+    expect(isValidTimezone(canonicalTimezoneId("Europe/Kiev"))).toBe(true);
+  });
+
+  it("offers three unique choices without Intl.supportedValuesOf", () => {
+    const fallback = listTimezones(null);
+    expect(fallback).toContain("Asia/Kolkata");
+    expect(fallback).toContain("Asia/Kathmandu");
+    expect(fallback).toContain("America/St_Johns");
+    expect(fallback).toContain("Pacific/Chatham");
+
+    const options = comparisonTimezoneOptions("Asia/Kolkata", [], fallback);
+    const firstThree = options.slice(0, 3);
+    expect(firstThree).toHaveLength(3);
+    expect(new Set(firstThree.map(canonicalTimezoneId)).size).toBe(3);
+    expect(firstThree.every(isValidTimezone)).toBe(true);
+  });
+
+  it("validates and limits persisted comparison timezone choices", () => {
+    const stored = JSON.stringify(["Asia/Kolkata", "Mars/Base", "Asia/Kathmandu", "Asia/Kathmandu", "Europe/London", "America/New_York"]);
+    expect(parseComparisonTimezones(stored, "Asia/Kolkata", 3)).toEqual([canonicalTimezoneId("Asia/Kathmandu"), "Europe/London", "America/New_York"]);
+    expect(parseComparisonTimezones("{", "Asia/Kolkata")).toEqual([]);
+    expect(parseComparisonTimezones(JSON.stringify(["Asia/Kathmandu"]), "Asia/Kathmandu")).toEqual([]);
+  });
+
+  it("falls back to in-memory comparison choices when storage reads or writes throw", () => {
+    const load = loadComparisonTimezones(() => { throw new Error("storage blocked"); }, "Asia/Kolkata");
+    expect(load).toEqual([]);
+
+    let attemptedWrite = "";
+    const saved = saveComparisonTimezones((value) => {
+      attemptedWrite = value;
+      throw new Error("storage quota");
+    }, ["Asia/Kathmandu"]);
+    expect(saved).toBe(false);
+    expect(attemptedWrite).toBe(JSON.stringify(["Asia/Kathmandu"]));
+  });
+
   it("builds reminder copy that mentions a schedule change", () => {
     const m = reminderMessage({
       contestName: "Weekly Contest 474",
@@ -55,7 +143,7 @@ describe("time helpers", () => {
   });
 });
 
-import { zoneLabel, zoneOffsetMinutes } from "@/lib/time";
+import { zoneLabel } from "@/lib/time";
 describe("zone labels", () => {
   it("are deterministic and DST-aware", () => {
     expect(zoneLabel("Asia/Kolkata")).toBe("IST");
