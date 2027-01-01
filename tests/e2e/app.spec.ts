@@ -183,6 +183,46 @@ test("calendar switches views and opens the detail panel", async ({ page }) => {
   await expect(page.getByRole("grid")).toBeVisible();
 });
 
+test("calendar date jump validates input and focuses days in month and week views", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/calendar");
+  const date = page.getByLabel("Jump to date");
+  const month = page.getByRole("radio", { name: "Month" });
+  const leetcode = page.getByRole("button", { name: "LeetCode" });
+  await leetcode.click();
+  const originalMonth = await page.getByRole("grid").getAttribute("aria-label");
+
+  await date.fill("2027-02-29");
+  await date.press("Enter");
+  await expect(page.getByText("Enter a valid date in YYYY-MM-DD format.")).toBeVisible();
+  await expect(date).toHaveAttribute("aria-invalid", "true");
+  await expect(page.getByRole("grid")).toHaveAttribute("aria-label", originalMonth!);
+
+  await date.fill("2096-02-29");
+  await date.press("Enter");
+  await expect(page.getByRole("grid", { name: "February 2096" })).toBeVisible();
+  await expect(page.getByRole("gridcell", { name: /29 February, 0 contests/ })).toBeFocused();
+  await expect(month).toHaveAttribute("aria-checked", "true");
+  await expect(leetcode).toHaveAttribute("aria-pressed", "true");
+  await expect(date).toHaveAttribute("aria-invalid", "false");
+
+  // Same-month and repeated jumps must focus again even without a remount.
+  await date.fill("2096-02-28");
+  await date.press("Enter");
+  const day = page.getByRole("gridcell", { name: /28 February, 0 contests/ });
+  await expect(day).toBeFocused();
+  await date.press("Enter");
+  await expect(day).toBeFocused();
+
+  const week = page.getByRole("radio", { name: "Week" });
+  await week.click();
+  await date.fill("2097-01-01");
+  await date.press("Enter");
+  await expect(page.getByRole("heading", { name: /1 January, 0 contests/ })).toBeFocused();
+  await expect(week).toHaveAttribute("aria-checked", "true");
+  await expect(leetcode).toHaveAttribute("aria-pressed", "true");
+});
+
 test("search dialog opens with Ctrl+K", async ({ page }) => {
   await signIn(page);
   await page.goto("/dashboard");

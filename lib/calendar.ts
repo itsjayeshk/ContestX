@@ -10,23 +10,39 @@ export interface CalDay {
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
-export const keyOf = (y: number, m: number, d: number) => `${y}-${pad(m)}-${pad(d)}`;
+export const keyOf = (y: number, m: number, d: number) => `${String(y).padStart(4, "0")}-${pad(m)}-${pad(d)}`;
 
 export function parseKey(key: string): { y: number; m: number; d: number } {
   const [y, m, d] = key.split("-").map(Number);
   return { y, m, d };
 }
 
+/** A calendar date for arithmetic/display, not a timezone-dependent instant. */
+export function calendarDate(key: string): Date {
+  const { y, m, d } = parseKey(key);
+  const date = new Date(0);
+  date.setUTCHours(12, 0, 0, 0);
+  // setUTCFullYear, unlike Date.UTC, handles years 1–99 literally.
+  date.setUTCFullYear(y, m - 1, d);
+  return date;
+}
+
+/** Validate a civil date without converting it from the calendar timezone. */
+export function parseJumpDate(input: string): string | null {
+  const key = input.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(key) || key.startsWith("0000-")) return null;
+  const date = calendarDate(key);
+  return keyOf(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate()) === key ? key : null;
+}
+
 /** Pure calendar arithmetic on dates (UTC noon avoids any DST edge). */
 export function addDays(key: string, n: number): string {
-  const { y, m, d } = parseKey(key);
-  const t = new Date(Date.UTC(y, m - 1, d, 12) + n * 86_400_000);
+  const t = new Date(calendarDate(key).getTime() + n * 86_400_000);
   return keyOf(t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate());
 }
 
 export function weekdayOf(key: string): number {
-  const { y, m, d } = parseKey(key);
-  return (new Date(Date.UTC(y, m - 1, d, 12)).getUTCDay() + 6) % 7;
+  return (calendarDate(key).getUTCDay() + 6) % 7;
 }
 
 export function startOfWeek(key: string): string {
