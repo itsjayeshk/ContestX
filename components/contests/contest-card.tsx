@@ -4,7 +4,7 @@ import { useContests } from "@/components/providers/contests-provider";
 import { PlatformMark } from "./platform-mark";
 import { StatusPill } from "./status-pill";
 import { CountdownText } from "./countdown";
-import { BookmarkButton, CalendarMenu, ReminderControl } from "./contest-actions";
+import { BookmarkButton, CalendarMenu, PosterButton, ReminderControl } from "./contest-actions";
 import { formatDateTime, formatDuration, zoneLabel } from "@/lib/time";
 import { platformName } from "@/lib/platforms";
 import { cn } from "@/lib/cn";
@@ -71,6 +71,7 @@ export function ContestCard({ contest }: { contest: ContestDTO }) {
         <ReminderControl contest={contest} compact />
         <div className="flex items-center gap-0.5">
           <CalendarMenu contest={contest} compact />
+          <PosterButton contest={contest} compact />
           <BookmarkButton contest={contest} />
           <a
             href={contest.url}
@@ -112,6 +113,7 @@ export function ContestRow({ contest }: { contest: ContestDTO }) {
         <StatusPill contest={contest} className="mr-1 hidden lg:inline-flex" />
         <ReminderControl contest={contest} compact />
         <CalendarMenu contest={contest} compact />
+          <PosterButton contest={contest} compact />
         <BookmarkButton contest={contest} />
       </div>
     </li>

@@ -4,7 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight, Columns3, List, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useContests } from "@/components/providers/contests-provider";
-import { BookmarkButton, CalendarMenu, ReminderControl, reminderSummary } from "@/components/contests/contest-actions";
+import { BookmarkButton, CalendarMenu, PosterButton, ReminderControl, reminderSummary } from "@/components/contests/contest-actions";
 import { PlatformDot, PlatformMark } from "@/components/contests/platform-mark";
 import { SampleBadge, ScheduleChange } from "@/components/contests/contest-card";
 import { StatusPill } from "@/components/contests/status-pill";
@@ -363,6 +363,7 @@ function ContestPanel({ contest, onClose }: { contest: ContestDTO | null; onClos
               <div className="flex flex-wrap items-center gap-2 border-t border-line pt-5">
                 <ReminderControl contest={c} />
                 <CalendarMenu contest={c} />
+                <PosterButton contest={c} />
                 <BookmarkButton contest={c} />
               </div>
               <a href={c.url} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "primary", className: "mt-auto" })}>

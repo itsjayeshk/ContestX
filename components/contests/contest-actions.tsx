@@ -1,4 +1,5 @@
 "use client";
+export { PosterButton } from "./poster-dialog";
 import * as DM from "@radix-ui/react-dropdown-menu";
 import { Bell, BellOff, Bookmark, BookmarkCheck, CalendarPlus, Check, Download, ExternalLink } from "lucide-react";
 import Link from "next/link";
