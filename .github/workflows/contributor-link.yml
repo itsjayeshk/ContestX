@@ -1,7 +1,8 @@
 name: Contributor account
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened, ready_for_review, closed]
+  workflow_run:
+    workflows: [CI]
+    types: [requested, completed]
   issue_comment:
     types: [created]
 permissions:
@@ -9,13 +10,13 @@ permissions:
   pull-requests: read
   statuses: write
 concurrency:
-  group: contributor-link-${{ github.event.pull_request.head.sha || github.event.issue.number }}
+  group: contributor-link-${{ github.event.workflow_run.head_sha || github.event.issue.number }}
   cancel-in-progress: false
 jobs:
   verify:
     if: >-
       github.repository == 'itsjayeshk/ContestX' &&
-      (github.event_name == 'pull_request_target' ||
+      ((github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request') ||
        (github.event.issue.pull_request && github.event.comment.body == '/contestx-check' &&
         (github.event.comment.user.id == github.event.issue.user.id || github.event.comment.author_association == 'OWNER')))
     runs-on: ubuntu-latest
@@ -25,13 +26,18 @@ jobs:
       - name: Check current PR author and report on the head commit
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+          CI_HEAD: ${{ github.event.workflow_run.head_sha }}
+          PR_NUMBER: ${{ github.event.issue.number }}
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]
-          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")
-          sha=$(jq -r .head.sha <<<"$pr")
+          if [[ "$GITHUB_EVENT_NAME" == workflow_run ]]; then
+            sha="$CI_HEAD"
+          else
+            [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]
+            pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")
+            sha=$(jq -r .head.sha <<<"$pr")
+          fi
           [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
           site=https://contestx.onrender.com
           status() {

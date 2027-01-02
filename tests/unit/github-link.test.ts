@@ -46,7 +46,7 @@ describe("contributor identity", () => {
     const claims = {
       repository_id: "1433094818", repository: "itsjayeshk/ContestX",
       workflow_ref: "itsjayeshk/ContestX/.github/workflows/contributor-link.yml@refs/heads/main",
-      ref: "refs/heads/main", event_name: "pull_request_target",
+      ref: "refs/heads/main", event_name: "workflow_run",
     };
     expect(trustedWorkflow(claims)).toBe(true);
     expect(trustedWorkflow({ ...claims, event_name: "issue_comment" })).toBe(true);
