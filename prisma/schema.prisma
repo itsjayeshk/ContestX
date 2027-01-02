@@ -81,6 +81,7 @@ model User {
 
   sessions           Session[]
   reminderPreference ReminderPreference?
+  bookmarkRevisions  BookmarkRevision[]
   bookmarks          ContestBookmark[]
   contestPreferences UserContestPreference[]
   scheduledReminders ScheduledReminder[]
@@ -130,6 +131,7 @@ model Contest {
   createdAt         DateTime     @default(now())
   updatedAt         DateTime     @updatedAt
 
+  bookmarkRevisions  BookmarkRevision[]
   bookmarks          ContestBookmark[]
   userPreferences    UserContestPreference[]
   scheduledReminders ScheduledReminder[]
@@ -275,4 +277,17 @@ model WorkerHeartbeat {
   lastBeat  DateTime
   startedAt DateTime
   info      Json?
+}
+
+// Retain revisions after deletion to detect intervening web edits.
+model BookmarkRevision {
+  userId    String
+  contestId String
+  version   Int @default(0)
+  operationId String?
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contest   Contest @relation(fields: [contestId], references: [id], onDelete: Cascade)
+
+  @@id([userId, contestId])
+  @@index([contestId])
 }

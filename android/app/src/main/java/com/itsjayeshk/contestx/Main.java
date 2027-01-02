@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 
 public class Main extends Activity {
  WebView web;
+ BookmarkStore bookmarks;
  final java.util.concurrent.ExecutorService requests=java.util.concurrent.Executors.newSingleThreadExecutor();
  static final String ROOT="https://contestx.invalid/";
  static final String[] endpoints={
@@ -26,6 +27,7 @@ public class Main extends Activity {
  };
  public void onCreate(Bundle state){
   super.onCreate(state);
+  bookmarks=new BookmarkStore(this);
   web=new WebView(this);
   web.setBackgroundColor(Color.rgb(7,8,14));
   android.widget.FrameLayout frame=new android.widget.FrameLayout(this);
@@ -60,7 +62,7 @@ public class Main extends Activity {
      if(!url.startsWith(ROOT))throw new IOException();
      String path=url.substring(ROOT.length());
      if(path.matches("feed[0-7]"))return feed(path.charAt(4)-'0');
-     if(path.matches("index.html|app.js|schedule.js|extra.js|style.css"))
+     if(path.matches("index.html|app.js|schedule.js|extra.js|bookmark-sync.js|style.css"))
       return new WebResourceResponse(path.endsWith("js")?"text/javascript":path.endsWith("css")?"text/css":"text/html","UTF-8",getAssets().open(path));
     }catch(Exception ignored){}
     return new WebResourceResponse("text/plain","UTF-8",503,"Unavailable",null,new ByteArrayInputStream(new byte[0]));
@@ -84,27 +86,43 @@ public class Main extends Activity {
   @JavascriptInterface public void account(String page){
    runOnUiThread(()->startActivity(new Intent(Main.this,Account.class).putExtra("page",page)));
   }
-  @JavascriptInterface public void member(int serial,String id,boolean save){
-   if (!id.isEmpty() && !id.matches("[A-Za-z0-9_-]{1,40}")) return;
-   String session = Member.session();
+  @JavascriptInterface public boolean hasSession() { return !Member.session().isEmpty(); }
+  @JavascriptInterface public String bookmarkState() {
+   return bookmarks.read(Member.session());
+  }
+  @JavascriptInterface public boolean saveBookmarkState(String account,String state) {
+   return bookmarks.save(Member.session(),account,state);
+  }
+  @JavascriptInterface public void bookmarkFetch(int serial) {
+   bookmarkRequest(serial,null,"",0,false,"");
+  }
+  @JavascriptInterface public void bookmarkApply(int serial,String id,boolean desired,String account,int version,String operationId) {
+   if(!id.matches("[A-Za-z0-9_-]{1,40}") || version<0 || account.isEmpty() || !operationId.matches("[a-f0-9]{32}")) return;
+   bookmarkRequest(serial,id,account,version,desired,operationId);
+  }
+  private void bookmarkRequest(int serial,String id,String account,int version,boolean desired,String operationId) {
+   String session=Member.session();
+   if(id!=null && !account.equals(bookmarks.account(session))) return;
    requests.execute(()->{
-    String result="null";
+    org.json.JSONObject result=null;
     try {
-     org.json.JSONObject data=Member.request(session,id.isEmpty()?null:id,save);
-     if (id.isEmpty()) {
-      if (data.isNull("viewer") && data.has("contests") && !data.has("viewer")) {
-       // Allow the previous server version until the new web release is deployed.
-       org.json.JSONArray rows=data.getJSONArray("contests");
-       if(rows.length()>0 && rows.getJSONObject(0).has("bookmarked")) data.put("viewer","Member");
-      }
-      data.remove("freshness");
-     }
-     result=data.toString();
+     if(!session.equals(Member.session())) return;
+     org.json.JSONObject edit=null;
+     if(id!=null) edit=new org.json.JSONObject().put("contestId",id).put("bookmarked",desired)
+       .put("expectedAccountId",account).put("expectedVersion",version).put("operationId",operationId);
+     result=Member.request(session,edit);
     } catch(Exception ignored){}
-    final String payload=result;
+    final org.json.JSONObject response=result;
     runOnUiThread(()->{
-     if(!isDestroyed() && session.equals(Member.session()))
-      web.evaluateJavascript("window.memberResult?.("+serial+","+payload+")",null);
+     if(isDestroyed() || !session.equals(Member.session())) return;
+     try {
+      if(response!=null && response.getInt("status")==401) bookmarks.clear();
+      if(id==null && response!=null && response.getInt("status")==200) {
+       String verified=response.getJSONObject("data").getString("accountId");
+       bookmarks.bind(session,verified);
+      }
+      web.evaluateJavascript("window.bookmarkResult?.("+serial+","+(response==null?"null":response.toString())+")",null);
+     } catch(Exception ignored){}
     });
    });
   }
