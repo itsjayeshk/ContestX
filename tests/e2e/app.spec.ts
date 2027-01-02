@@ -42,6 +42,12 @@ test("protected pages redirect before loading data and public support pages work
   await page.goto("/admin");
   await expect(page.getByRole("heading", { name: "This page doesn't exist." })).toBeVisible();
   await expect(page.getByText("Provider health")).toHaveCount(0);
+  await page.goto("/settings#github");
+  await page.getByRole("button", { name: "Link GitHub account" }).click();
+  await expect(page.getByText(/^contestx-[a-f0-9]{48}$/)).toBeVisible();
+  await page.getByLabel("Gist URL").fill("https://example.com/invalid");
+  await page.getByRole("button", { name: "Verify account" }).click();
+  await expect(page.getByText("Paste the full GitHub Gist URL.")).toBeVisible();
 });
 
 test("contest explorer filters, searches and switches layout", async ({ page }) => {
