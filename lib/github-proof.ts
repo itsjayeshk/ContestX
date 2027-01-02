@@ -17,11 +17,6 @@ export function verifiedOwner(data: unknown, digest: string) {
   return String(result.data.owner.id);
 }
 
-export function pullAuthor(data: unknown, sha: string) {
-  const pr = z.object({ state: z.literal("open"), user: owner, head: z.object({ sha: z.literal(sha) }) }).safeParse(data);
-  return pr.success ? String(pr.data.user.id) : null;
-}
-
 export async function githubData(path: string) {
   const response = await fetch("https://api.github.com/" + path, {
     headers: { Accept: "application/vnd.github+json", "User-Agent": "ContestX-link" },

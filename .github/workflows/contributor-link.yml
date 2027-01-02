@@ -1,14 +1,14 @@
 name: Contributor account
 on:
   pull_request_target:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, closed]
   issue_comment:
     types: [created]
 permissions:
   pull-requests: read
   statuses: write
 concurrency:
-  group: contributor-link-${{ github.event.pull_request.number || github.event.issue.number }}
+  group: contributor-link-${{ github.event.pull_request.head.sha || github.event.issue.number }}
   cancel-in-progress: false
 jobs:
   verify:
@@ -24,13 +24,13 @@ jobs:
       - name: Check current PR author and report on the head commit
         env:
           GH_TOKEN: ${{ github.token }}
+          CHECK_SECRET: ${{ secrets.CONTRIBUTOR_CHECK_SECRET }}
           PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
         shell: bash
         run: |
           set -euo pipefail
           [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]
           pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")
-          [[ "$(jq -r .state <<<"$pr")" == open ]] || exit 0
           sha=$(jq -r .head.sha <<<"$pr")
           [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
           site=https://contestx.onrender.com
@@ -39,13 +39,25 @@ jobs:
               -f context='ContestX / linked account' -f state="$1" -f description="$2" \
               -f target_url="$site/settings#github" --silent
           }
-          status pending "Checking the PR author's ContestX link"
-          if ! result=$(curl -fsS --max-time 70 --retry 1 "$site/api/contributors/check?pr=$PR_NUMBER&sha=$sha"); then
+          # A commit status is shared by every PR pointing at the same SHA.
+          authors() {
+            gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" |
+              jq -c --arg sha "$sha" '[.[][] | select(.head.sha == $sha) | .user.id | tostring] | unique'
+          }
+          ids=$(authors)
+          [[ "$ids" != '[]' ]] || exit 0
+          status pending "Checking all PR authors on this commit"
+          if ! result=$(curl -fsS --max-time 70 --retry 1 -H "Authorization: Bearer $CHECK_SECRET" \
+            -H 'Content-Type: application/json' --data "$ids" "$site/api/contributors/check"); then
             status error "Verification unavailable. Retry with /contestx-check."
             exit 1
           fi
+          if [[ "$ids" != "$(authors)" ]]; then
+            status error "PR authors changed. Retry with /contestx-check."
+            exit 1
+          fi
           if jq -e '.linked == true' <<<"$result" >/dev/null; then
-            status success "PR author linked a ContestX account"
+            status success "All PR authors on this commit linked a ContestX account"
           else
             status failure "Link GitHub in ContestX Settings, then comment /contestx-check"
             exit 1

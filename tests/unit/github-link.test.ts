@@ -1,17 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { gistId, hashProof, pullAuthor, verifiedOwner } from "@/lib/github-proof";
+import { gistId, hashProof, verifiedOwner } from "@/lib/github-proof";
 
 const owner = { type: "User", id: 1234 };
-const sha = "a".repeat(40);
 const gist = { public: true, owner, files: { "contestx.txt": { content: "proof\n" } } };
 const mock = vi.hoisted(() => ({
-  findUnique: vi.fn(), findUniqueOrThrow: vi.fn(), updateMany: vi.fn(), create: vi.fn(),
+  count: vi.fn(), findUniqueOrThrow: vi.fn(), updateMany: vi.fn(), create: vi.fn(),
 }));
 vi.mock("@/lib/db", () => ({ prisma: { user: mock } }));
 vi.mock("@/lib/auth/session", () => ({ getCurrentUser: async () => ({ id: "member" }) }));
 vi.mock("@/lib/auth/password", () => ({ hashPassword: async () => "hashed" }));
 import { POST } from "@/app/api/account/github/route";
-import { GET } from "@/app/api/contributors/check/route";
+import { POST as check } from "@/app/api/contributors/check/route";
 import { createUser } from "@/lib/users";
 
 afterEach(() => {
@@ -39,11 +38,18 @@ describe("contributor identity", () => {
     expect(verifiedOwner({ ...gist, public: false }, hashProof("proof"))).toBeNull();
     expect(verifiedOwner({ ...gist, files: { "contestx.txt": { content: "proof", truncated: true } } }, hashProof("proof"))).toBeNull();
   });
-  it("binds the answer to the current PR head and author", () => {
-    const pr = { user: owner, state: "open", head: { sha, user: { id: 999 } } };
-    expect(pullAuthor(pr, sha)).toBe("1234");
-    expect(pullAuthor(pr, "b".repeat(40))).toBeNull();
-    expect(pullAuthor({ ...pr, state: "closed" }, sha)).toBeNull();
+  const secret = "local-test-only-".repeat(3);
+  const request = (ids: string[], key = secret) => new Request("https://example.test/api/contributors/check", {
+    method: "POST", headers: { authorization: "Bearer " + key }, body: JSON.stringify(ids),
+  });
+  it("rejects untrusted checks before looking up any user", async () => {
+    vi.stubEnv("CONTRIBUTOR_CHECK_SECRET", "");
+    expect((await check(request(["1"]))).status).toBe(503);
+    vi.stubEnv("CONTRIBUTOR_CHECK_SECRET", secret);
+    expect((await check(request(["1"], "x".repeat(secret.length)))).status).toBe(401);
+    expect((await check(request([]))).status).toBe(400);
+    expect((await check(request(["bad"]))).status).toBe(400);
+    expect(mock.count).not.toHaveBeenCalled();
   });
   const verify = () => POST(new Request("https://example.test/api/account/github", {
     method: "POST", body: JSON.stringify({ action: "verify", url: "https://gist.github.com/example/" + "a".repeat(32) }),
@@ -68,12 +74,12 @@ describe("contributor identity", () => {
     });
     expect((await verify()).status).toBe(409);
   });
-  it("never trusts a submitted user ID or returns private account details", async () => {
-    vi.stubGlobal("fetch", async () => Response.json({ state: "open", user: owner, head: { sha } }));
-    mock.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: "private" });
-    const req = new Request("https://example.test/api/contributors/check?pr=5&githubId=999&sha=" + sha);
-    expect(await (await GET(req)).json()).toEqual({ linked: false });
-    expect(mock.findUnique).toHaveBeenCalledWith({ where: { githubId: "1234" }, select: { id: true } });
-    expect(await (await GET(req)).json()).toEqual({ linked: true });
+  it("requires every distinct author on a shared SHA to have a link", async () => {
+    vi.stubEnv("CONTRIBUTOR_CHECK_SECRET", secret);
+    mock.count.mockResolvedValueOnce(1).mockResolvedValueOnce(2);
+    const ids = ["1234", "1234", "999"];
+    expect(await (await check(request(ids))).json()).toEqual({ linked: false });
+    expect(mock.count).toHaveBeenCalledWith({ where: { githubId: { in: ["1234", "999"] } } });
+    expect(await (await check(request(ids))).json()).toEqual({ linked: true });
   });
 });

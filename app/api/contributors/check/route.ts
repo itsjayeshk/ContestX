@@ -1,23 +1,24 @@
 import { prisma } from "@/lib/db";
-import { githubData, pullAuthor } from "@/lib/github-proof";
-import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { timingSafeEqual } from "node:crypto";
+import { z } from "zod";
 
 export const dynamic = "force-dynamic";
 
-// Reveal only eligibility for a current public ContestX PR, never account details.
-export async function GET(req: Request) {
-  const query = new URL(req.url).searchParams;
-  const number = query.get("pr") ?? "", sha = query.get("sha") ?? "";
+// Only the trusted base workflow can submit IDs. No public GitHub API proxy.
+export async function POST(req: Request) {
   const answer = (linked: boolean, status = 200) =>
     Response.json({ linked }, { status, headers: { "Cache-Control": "no-store" } });
-  if (!/^[1-9]\d{0,8}$/.test(number) || !/^[a-f0-9]{40}$/.test(sha)) return answer(false, 400);
-  if (!rateLimit("check:" + clientIp(req), 15, 60000).ok) return answer(false, 429);
+  const secret = process.env.CONTRIBUTOR_CHECK_SECRET;
+  if (!secret || secret.length < 32) return answer(false, 503);
+  const expected = Buffer.from("Bearer " + secret);
+  const given = Buffer.from(req.headers.get("authorization") ?? "");
+  if (expected.length !== given.length || !timingSafeEqual(expected, given)) return answer(false, 401);
+  const parsed = z.array(z.string().regex(/^[1-9]\d{0,18}$/)).min(1).max(1000).safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return answer(false, 400);
+  const ids = [...new Set(parsed.data)];
   try {
-    const data = await githubData("repos/itsjayeshk/ContestX/pulls/" + number);
-    const githubId = pullAuthor(data, sha);
-    if (!githubId) return answer(false, 409);
-    const account = await prisma.user.findUnique({ where: { githubId }, select: { id: true } });
-    return answer(!!account);
+    const count = await prisma.user.count({ where: { githubId: { in: ids } } });
+    return answer(count === ids.length);
   } catch {
     return answer(false, 503);
   }
