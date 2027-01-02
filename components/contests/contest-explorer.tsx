@@ -12,10 +12,10 @@ import { COMPARISON_LIMIT, setCompared } from "@/lib/contest-comparison";
 import { contestsToCsv } from "@/lib/contests-csv";
 import { DEFAULT_FILTERS, filterContests, type ContestFilters } from "@/lib/filter-contests";
 import { PLATFORMS, type ContestDTO, type ContestPhase, type PlatformId } from "@/types/contest";
-import { AvailabilityEditor, NothingFits } from "./availability-editor";
 import { ContestCard, ContestRow } from "./contest-card";
 import { ContestComparison } from "./contest-comparison";
 import { ContestFiltersBar } from "./contest-filters";
+import { AvailabilityEditor, NothingFits } from "./availability-editor";
 
 const PAGE = 24;
 
