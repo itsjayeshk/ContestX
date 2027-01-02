@@ -2,6 +2,7 @@ import type { Channel, PrismaClient } from "@/generated/prisma/client";
 import { backoffDelay } from "@/lib/providers/http";
 import { logger } from "@/lib/logger";
 import { reminderMessage } from "@/lib/notify/templates";
+import { isInPauseWindow } from "@/lib/reminders/pause";
 import type { Sender } from "@/lib/notify/types";
 
 export const MAX_ATTEMPTS = 5;
@@ -124,6 +125,21 @@ async function processReminder(db: PrismaClient, claim: Claimed, deps: DispatchD
   if (now.getTime() >= contest.startTime.getTime()) {
     await finish({ status: "SKIPPED", lastError: "Contest had already started when the reminder came due" });
     await recordDelivery(db, r.id, r.userId, r.channel, claim.attempts, "SKIPPED", { title: contest.name, body: "Skipped: contest already started", url: contest.url }, null, "Contest already started");
+    return "skipped";
+  }
+
+  // Re-read pause windows right before delivery so retries are suppressed both when
+  // the original fire time belonged to a pause window (even after early resume or a
+  // subsequent pause) and when the actual send time falls inside an active pause
+  // (e.g. due at 09:59, failed transiently, and retried at 10:01 during 10:00–11:00).
+  const pauseWindows = await db.reminderPauseWindow.findMany({
+    where: { userId: r.userId },
+    select: { startsAt: true, endsAt: true, resumedAt: true },
+  });
+  if (isInPauseWindow(r.fireAt, pauseWindows) || isInPauseWindow(now, pauseWindows)) {
+    await finish({ status: "SKIPPED", lastError: "Reminder fell inside pause window", nextAttemptAt: null });
+    await recordDelivery(db, r.id, r.userId, r.channel, claim.attempts, "SKIPPED", { title: contest.name, body: "Skipped: reminders were paused", url: contest.url }, null, "Reminder fell inside pause window");
+    log.info({ fireAt: r.fireAt, now }, "reminder skipped due to pause window");
     return "skipped";
   }
 

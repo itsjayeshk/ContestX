@@ -51,3 +51,13 @@ export const pushSubscriptionSchema = z.object({
   endpoint: z.string().url().max(2000),
   keys: z.object({ p256dh: z.string().min(1).max(500), auth: z.string().min(1).max(200) }),
 });
+
+export const pauseRemindersSchema = z
+  .object({
+    startsAt: z.string().datetime({ offset: true }),
+    endsAt: z.string().datetime({ offset: true }),
+  })
+  .refine((v) => new Date(v.endsAt).getTime() > new Date(v.startsAt).getTime(), {
+    message: "End time must be after start time",
+    path: ["endsAt"],
+  });
