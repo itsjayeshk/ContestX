@@ -14,6 +14,14 @@ export function Footer() {
           <Link href="/contests" className="hover:text-ink">Contests</Link>
           <Link href="/settings" className="hover:text-ink">Reminder settings</Link>
           <a href="/api/health" className="hover:text-ink">Status</a>
+          <a
+            href="https://github.com/itsjayeshk/ContestX"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hover:text-ink"
+          >
+            GitHub
+          </a>
           <ShareButton />
         </nav>
       </div>
