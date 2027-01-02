@@ -5,7 +5,7 @@ const executablePath = process.env.PW_CHROMIUM_PATH || undefined;
 
 /**
  * End-to-end tests run against a real server and database. They create their own
- * throwaway accounts and insert one clearly labelled sample contest (see tests/e2e/setup.ts).
+ * throwaway accounts and insert clearly labelled sample contests (see tests/e2e/global-setup.ts).
  */
 export default defineConfig({
   testDir: "tests/e2e",

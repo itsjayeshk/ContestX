@@ -5,7 +5,9 @@ import { useContests } from "@/components/providers/contests-provider";
 import { Segmented } from "@/components/ui/chip";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty";
+import { useAvailability } from "@/hooks/use-availability";
 import { useNow } from "@/hooks/use-now";
+import { fitsAvailability, openHours } from "@/lib/availability";
 import { COMPARISON_LIMIT, setCompared } from "@/lib/contest-comparison";
 import { contestsToCsv } from "@/lib/contests-csv";
 import { DEFAULT_FILTERS, filterContests, type ContestFilters } from "@/lib/filter-contests";
@@ -14,6 +16,7 @@ import type { ContestDTO } from "@/types/contest";
 import { ContestCard, ContestRow } from "./contest-card";
 import { ContestComparison } from "./contest-comparison";
 import { ContestFiltersBar } from "./contest-filters";
+import { AvailabilityEditor, NothingFits } from "./availability-editor";
 
 const PAGE = 24;
 
@@ -32,12 +35,13 @@ function downloadCsv(csv: string) {
   setTimeout(() => URL.revokeObjectURL(href), 0);
 }
 
-export function ContestExplorer({ initialParams }: { initialParams: Record<string, string> }) {
+export function ContestExplorer({ accountId, initialParams }: { accountId: string; initialParams: Record<string, string> }) {
   const { contests, timezone, signedIn } = useContests();
   const now = useNow();
   const [filters, setFilters] = useState<ContestFilters>(() => readFilters(new URLSearchParams(initialParams)));
   const [view, setView] = useState<"list" | "grid">(initialParams.view === "grid" ? "grid" : "list");
   const [limit, setLimit] = useState(PAGE);
+  const [availability, setAvailability] = useAvailability(accountId, timezone);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const summary = useRef<HTMLHeadingElement>(null);
 
@@ -80,16 +84,20 @@ export function ContestExplorer({ initialParams }: { initialParams: Record<strin
   }
 
   useEffect(() => writeFilters(filters, view), [filters, view]);
-  useEffect(() => setLimit(PAGE), [filters]);
+  useEffect(() => setLimit(PAGE), [filters, availability]);
 
   // Before hydration use the data's fetch time so server and client agree.
   const ref = now ?? new Date(contests[0]?.lastFetchedAt ?? 0);
-  const results = useMemo(() => filterContests(contests, filters, ref, timezone), [contests, filters, ref.getTime() - (ref.getTime() % 60_000), timezone]); // eslint-disable-line react-hooks/exhaustive-deps
+  const matches = useMemo(() => filterContests(contests, filters, ref, timezone), [contests, filters, ref.getTime() - (ref.getTime() % 60_000), timezone]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hours = useMemo(() => (availability.enabled ? openHours(availability) : null), [availability]);
+  const results = useMemo(() => (hours ? matches.filter((c) => fitsAvailability(c, hours)) : matches), [matches, hours]);
   const shown = results.slice(0, limit);
 
   return (
     <div className="flex flex-col gap-6">
-      <ContestFiltersBar value={filters} onChange={setFilters} signedIn={signedIn} resultCount={results.length} />
+      <ContestFiltersBar value={filters} onChange={setFilters} signedIn={signedIn} resultCount={results.length}>
+        <AvailabilityEditor value={availability} onChange={setAvailability} total={matches.length} fitting={results.length} />
+      </ContestFiltersBar>
       <div className="-mt-2 flex items-center justify-end gap-3">
         <Button size="sm" disabled={results.length === 0} onClick={() => downloadCsv(contestsToCsv(results))}>
           <Download aria-hidden />
@@ -139,7 +147,9 @@ export function ContestExplorer({ initialParams }: { initialParams: Record<strin
         )}
       </section>
 
-      {results.length === 0 ? (
+      {results.length === 0 && matches.length > 0 ? (
+        <NothingFits onTurnOff={() => setAvailability({ ...availability, enabled: false })} />
+      ) : results.length === 0 ? (
         <EmptyState icon={<SearchX />} title={contests.length === 0 ? "No contests yet" : "Nothing matches these filters"}>
           {contests.length === 0 ? (
             "Schedules appear here once the background worker has fetched them from LeetCode, Codeforces, CodeChef, AtCoder, DMOJ, HackerRank and Kattis."

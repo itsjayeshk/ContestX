@@ -247,12 +247,20 @@ export function formatDayLong(d: Date | string, tz: string): string {
 
 /** Minutes the zone is ahead of UTC at a given instant (DST-aware). */
 export function zoneOffsetMinutes(tz: string, at: Date = new Date()): number {
-  const parts = cachedFormatter("en-US", {
+  return zoneOffsets(tz)(at);
+}
+
+/** zoneOffsetMinutes for many instants in one zone. Creating the formatter is the slow part, so it is kept. */
+export function zoneOffsets(tz: string): (at: Date) => number {
+  const format = cachedFormatter("en-US", {
     timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",
-  }).formatToParts(at);
-  const n = (t: string) => Number(parts.find((p) => p.type === t)?.value);
-  const wall = Date.UTC(n("year"), n("month") - 1, n("day"), n("hour"), n("minute"), n("second"));
-  return Math.round((wall - Math.floor(at.getTime() / 1000) * 1000) / 60_000);
+  });
+  return (at) => {
+    const parts = format.formatToParts(at);
+    const n = (t: string) => Number(parts.find((p) => p.type === t)?.value);
+    const wall = Date.UTC(n("year"), n("month") - 1, n("day"), n("hour"), n("minute"), n("second"));
+    return Math.round((wall - Math.floor(at.getTime() / 1000) * 1000) / 60_000);
+  };
 }
 
 const NAMED_ZONES: Record<string, string> = { "Asia/Kolkata": "IST", "Asia/Calcutta": "IST", UTC: "UTC", "Etc/UTC": "UTC" };

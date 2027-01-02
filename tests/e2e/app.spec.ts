@@ -3,7 +3,7 @@ import { signIn } from "./member";
 import "./timezone-comparison";
 import { readFile } from "node:fs/promises";
 import { PLATFORMS } from "../../types/contest";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 function trackErrors(page: Page) {
   const errors: string[] = [];
@@ -227,6 +227,230 @@ test("refresh updates a rescheduled round and drops cancelled or removed selecti
   await expect(toggle("Beta")).not.toBeChecked();
   await expect(toggle("Gamma")).not.toBeChecked();
   await expect(panel).toContainText("1 of 3");
+});
+
+/** Walks to a control with Tab only, so it fails when the keyboard cannot reach it. */
+async function tabTo(target: Locator) {
+  for (let i = 0; i < 100; i++) {
+    if (await target.evaluate((el) => el === document.activeElement)) return;
+    await target.page().keyboard.press("Tab");
+  }
+  throw new Error("Tab does not reach this control");
+}
+
+test("weekly availability works with the keyboard alone and survives a reload", async ({ page }) => {
+  await signIn(page);
+  const errors = trackErrors(page);
+  const round = page.getByRole("link", { name: "Sample Monday Morning Round" });
+  const toggle = page.getByRole("button", { name: "Weekly availability" });
+  const panel = page.getByRole("region", { name: "Weekly availability" });
+  const monday = panel.getByRole("group", { name: "Monday" });
+  const status = panel.getByRole("status");
+  await page.goto("/contests?q=Monday+Morning");
+  await expect(round).toBeVisible();
+
+  await page.getByLabel("Search contests by name").focus();
+  await tabTo(toggle);
+  await page.keyboard.press("Enter");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(status).toContainText("Off");
+
+  // Switched on without any hours, nothing fits and the page says why.
+  await tabTo(panel.getByRole("switch", { name: "Only show contests that fit my week" }));
+  await page.keyboard.press("Space");
+  await expect(status).toHaveText("Contests that fit your week: 0 of 1.");
+  await expect(page.getByRole("heading", { name: "Nothing fits your weekly availability" })).toBeVisible();
+  await expect(round).toHaveCount(0);
+
+  // The hours of the round to the minute. A morning is typed the same way in 12-hour and 24-hour fields.
+  await tabTo(monday.getByRole("button", { name: "Add hours" }));
+  await page.keyboard.press("Enter");
+  await expect(monday.getByLabel("From")).toBeFocused();
+  await page.keyboard.type("0930AM");
+  await tabTo(monday.getByLabel("To"));
+  await page.keyboard.type("1130AM");
+  await expect(status).toHaveText("Contests that fit your week: 1 of 1.");
+  await expect(round).toBeVisible();
+
+  await page.reload();
+  await expect(toggle).toHaveText("Weekly availability: on");
+  await expect(round).toBeVisible();
+  await tabTo(toggle);
+  await page.keyboard.press("Enter");
+  await expect(monday.getByLabel("From")).toHaveValue("09:30");
+  await expect(monday.getByLabel("To")).toHaveValue("11:30");
+
+  // The same time twice is an error on its field.
+  await tabTo(monday.getByLabel("To"));
+  await page.keyboard.type("0930AM");
+  await expect(monday.getByLabel("To")).toHaveAttribute("aria-invalid", "true");
+  await expect(monday.getByLabel("To")).toHaveAccessibleDescription(/Start and end are the same/);
+  await expect(status).toHaveText("Contests that fit your week: 0 of 1.");
+
+  // Removing hours keeps the focus in the day.
+  await tabTo(monday.getByRole("button", { name: "Remove hours 1 on Monday" }));
+  await page.keyboard.press("Enter");
+  await expect(monday.getByRole("button", { name: "Add hours" })).toBeFocused();
+  await expect(monday.getByLabel("From")).toHaveCount(0);
+  await tabTo(monday.getByRole("switch", { name: "All day" }));
+  await page.keyboard.press("Space");
+  await expect(round).toBeVisible();
+
+  // In Los Angeles the same round is on Sunday evening. The empty state turns the filter off.
+  await tabTo(panel.getByLabel("Timezone of these hours"));
+  await page.keyboard.type("America/Los");
+  await expect(panel.getByLabel("Timezone of these hours")).toHaveValue("America/Los_Angeles");
+  await expect(round).toHaveCount(0);
+  await tabTo(page.getByRole("button", { name: "Turn off availability" }));
+  await page.keyboard.press("Enter");
+  await expect(round).toBeVisible();
+  await expect(toggle).toBeFocused();
+  await expect(toggle).toHaveText("Weekly availability");
+
+  const reset = panel.getByRole("button", { name: "Reset availability" });
+  await expect(reset).toHaveAccessibleDescription(/stay here after you sign out\. On a shared computer, use Reset availability/);
+  await tabTo(reset);
+  await page.keyboard.press("Enter");
+  await expect(monday.getByRole("switch", { name: "All day" })).not.toBeChecked();
+  await expect(panel.getByLabel("Timezone of these hours")).toHaveValue("Asia/Kolkata");
+  expect(await page.evaluate(() => localStorage.length)).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test("weekly availability stays out of the URL, shared links and requests", async ({ page, browser }) => {
+  await signIn(page);
+  const requests: string[] = [];
+  page.on("request", (r) => requests.push(`${r.url()} ${r.postData() ?? ""}`));
+  await page.goto("/contests?q=Monday+Morning");
+  await page.getByRole("button", { name: "Weekly availability" }).click();
+  await page.getByRole("switch", { name: "Only show contests that fit my week" }).click();
+  const tuesday = page.getByRole("group", { name: "Tuesday" });
+  await tuesday.getByRole("button", { name: "Add hours" }).click();
+  await tuesday.getByLabel("From").fill("09:30");
+  await tuesday.getByLabel("To").fill("11:30");
+  await expect(page.getByRole("heading", { name: "Nothing fits your weekly availability" })).toBeVisible();
+  await expect(page).toHaveURL("/contests?q=Monday+Morning");
+
+  // Another filter writes the URL again.
+  await page.getByRole("button", { name: "CodeChef" }).click();
+  await expect(page).toHaveURL("/contests?platform=CODECHEF&q=Monday+Morning");
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Weekly availability" })).toHaveText("Weekly availability: on");
+  await expect(page).toHaveURL("/contests?platform=CODECHEF&q=Monday+Morning");
+  expect(requests.filter((r) => /allDay|09(:|%3A)30/.test(r))).toEqual([]);
+
+  // Somewhere else the link opens with the filters and without the hours, even for the same account.
+  const elsewhere = await browser.newContext();
+  const shared = await elsewhere.newPage();
+  await signIn(shared);
+  await shared.goto(page.url());
+  await expect(shared.getByRole("link", { name: "Sample Monday Morning Round" })).toBeVisible();
+  await expect(shared.getByRole("button", { name: "CodeChef" })).toHaveAttribute("aria-pressed", "true");
+  await expect(shared.getByRole("button", { name: "Weekly availability" })).toHaveText("Weekly availability");
+  await elsewhere.close();
+});
+
+test("weekly availability combines with the other filters and stays on when they are reset", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/contests?q=Monday+Morning");
+  await page.getByRole("button", { name: "Weekly availability" }).click();
+  await page.getByRole("switch", { name: "Only show contests that fit my week" }).click();
+  await page.getByRole("group", { name: "Monday" }).getByRole("switch", { name: "All day" }).click();
+  await expect(page.getByRole("link", { name: "Sample Monday Morning Round" })).toBeVisible();
+  await page.getByRole("button", { name: "LeetCode" }).click();
+  await expect(page.getByText("Nothing matches these filters")).toBeVisible();
+  await page.getByRole("button", { name: "Reset filters" }).click();
+  await expect(page.getByRole("link", { name: "Sample Monday Morning Round" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Weekly availability" })).toHaveText("Weekly availability: on");
+});
+
+test("weekly availability is off when the saved hours are unusable or storage is full or blocked", async ({ page }) => {
+  await signIn(page);
+  const errors = trackErrors(page);
+  const round = page.getByRole("link", { name: "Sample Monday Morning Round" });
+  const toggle = page.getByRole("button", { name: "Weekly availability" });
+  const nothingFits = page.getByRole("heading", { name: "Nothing fits your weekly availability" });
+  await page.goto("/contests?q=Monday+Morning");
+  // Saved once, because the key belongs to the account.
+  await toggle.click();
+  await page.getByRole("switch", { name: "Only show contests that fit my week" }).click();
+  await expect(nothingFits).toBeVisible();
+  const key = await page.evaluate(() => Object.keys(localStorage)[0]);
+  const save = (text: string) => page.evaluate(([k, v]) => localStorage.setItem(k, v), [key, text]);
+  for (const saved of ["{broken", JSON.stringify({ version: 2, enabled: true })]) {
+    await save(saved);
+    await page.reload();
+    await expect(toggle).toHaveText("Weekly availability");
+    await expect(round).toBeVisible();
+    // Looking at the page does not overwrite what a newer version has saved.
+    expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBe(saved);
+  }
+
+  // Full: a change works until the page is closed, and the older hours do not come back after it.
+  await save(JSON.stringify({ version: 1, enabled: true, timezone: "Asia/Kolkata", days: Array(7).fill({ allDay: true, windows: [] }) }));
+  await page.addInitScript(() => { Storage.prototype.setItem = () => { throw new DOMException("Full", "QuotaExceededError"); }; });
+  await page.reload();
+  await expect(toggle).toHaveText("Weekly availability: on");
+  await toggle.click();
+  await page.getByRole("group", { name: "Monday" }).getByRole("switch", { name: "All day" }).click();
+  await expect(nothingFits).toBeVisible();
+  await page.reload();
+  await expect(round).toBeVisible();
+  await expect(toggle).toHaveText("Weekly availability");
+
+  await page.addInitScript(() => Object.defineProperty(window, "localStorage", { get: () => { throw new DOMException("Blocked", "SecurityError"); } }));
+  await page.reload();
+  await expect(round).toBeVisible();
+  await toggle.click();
+  await page.getByRole("switch", { name: "Only show contests that fit my week" }).click();
+  await expect(nothingFits).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("weekly availability stays with its account when another one signs in on the same device", async ({ page }) => {
+  const round = page.getByRole("link", { name: "Sample Monday Morning Round" });
+  const toggle = page.getByRole("button", { name: "Weekly availability" });
+  const only = page.getByRole("switch", { name: "Only show contests that fit my week" });
+  const nothingFits = page.getByRole("heading", { name: "Nothing fits your weekly availability" });
+  const email = `hours-${Date.now()}@example.test`;
+  const password = "a-long-test-password";
+  // From an address of its own, the other tests need all the sign-ups that one address has.
+  const created = await page.request.post("/api/auth/register", { data: { email, password, timezone: "Asia/Kolkata" }, headers: { "x-forwarded-for": "198.51.100.46" } });
+  expect(created.ok()).toBeTruthy();
+  await page.goto("/contests?q=Monday+Morning");
+  await toggle.click();
+  await only.click();
+  await expect(nothingFits).toBeVisible();
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await expect(page).toHaveURL("/login");
+
+  // The next one starts without hours, and saves some.
+  await signIn(page);
+  await page.goto("/contests?q=Monday+Morning");
+  await toggle.click();
+  await expect(only).not.toBeChecked();
+  await expect(round).toBeVisible();
+  await only.click();
+  await page.getByRole("group", { name: "Monday" }).getByRole("switch", { name: "All day" }).click();
+  await expect(toggle).toHaveText("Weekly availability: on");
+  await expect(round).toBeVisible();
+
+  // Back in the first account, its own hours are still there. No sign-out here, other tests use the session.
+  await page.context().clearCookies();
+  await page.goto("/login?next=" + encodeURIComponent("/contests?q=Monday+Morning"));
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(nothingFits).toBeVisible();
+
+  // Deleting the account takes its hours along, and only those.
+  await page.goto("/delete-account");
+  await page.getByLabel(/Current password/).fill(password);
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: /Permanently/ }).click();
+  await expect(page).toHaveURL("/login");
+  expect(await page.evaluate(() => Object.keys(localStorage))).toHaveLength(1);
 });
 
 test("shared filters survive switching to sign-up and logout revokes feed access", async ({ page }) => {

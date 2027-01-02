@@ -23,7 +23,8 @@ export default async function ContestsPage({ searchParams }: { searchParams: Pro
           LeetCode, Codeforces, CodeChef, AtCoder, DMOJ, HackerRank and Kattis in one list. Times are shown in your timezone.
         </PageHeader>
         <FreshnessBar />
-        <ContestExplorer initialParams={params} />
+        {/* With the key, a tab that is still open starts over when another account has signed in. */}
+        <ContestExplorer key={user.id} accountId={user.id} initialParams={params} />
       </div>
     </ContestsProvider>
   );
