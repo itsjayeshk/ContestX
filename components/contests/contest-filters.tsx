@@ -3,7 +3,7 @@ import { Search, X } from "lucide-react";
 import { Chip } from "@/components/ui/chip";
 import { Select } from "@/components/ui/field";
 import { PLATFORM_META } from "@/lib/platforms";
-import type { ContestFilters, RangeFilter, SortKey } from "@/lib/filter-contests";
+import type { ContestFilters, DurationFilter, RangeFilter, SortKey } from "@/lib/filter-contests";
 import { PLATFORMS, type ContestPhase, type PlatformId } from "@/types/contest";
 import { PlatformDot } from "./platform-mark";
 
@@ -24,11 +24,13 @@ export function ContestFiltersBar({
   onChange,
   signedIn,
   resultCount,
+  children,
 }: {
   value: ContestFilters;
   onChange: (f: ContestFilters) => void;
   signedIn: boolean;
   resultCount: number;
+  children?: React.ReactNode;
 }) {
   const set = (patch: Partial<ContestFilters>) => onChange({ ...value, ...patch });
   const allPlatforms = value.platforms.length === PLATFORMS.length;
@@ -61,7 +63,13 @@ export function ContestFiltersBar({
             </button>
           )}
         </div>
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-3">
+          <Select aria-label="Maximum duration" value={value.duration} onChange={(e) => set({ duration: e.target.value as DurationFilter })} className="w-auto min-w-36">
+            <option value="any">Any duration</option>
+            <option value="1h">Up to 1h</option>
+            <option value="2h">Up to 2h</option>
+            <option value="3h">Up to 3h</option>
+          </Select>
           <Select aria-label="Time range" value={value.range} onChange={(e) => set({ range: e.target.value as RangeFilter })} className="w-auto min-w-36">
             {RANGES.map((r) => (
               <option key={r.id} value={r.id}>
@@ -101,6 +109,7 @@ export function ContestFiltersBar({
             </Chip>
           )}
         </div>
+        {children}
         <span className="ml-auto text-[13px] text-fog num" aria-live="polite">
           {resultCount} {resultCount === 1 ? "contest" : "contests"}
         </span>

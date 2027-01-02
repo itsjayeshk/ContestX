@@ -25,6 +25,7 @@ This is a contest discovery and notification product, not a judge.
 - [Architecture](#architecture)
 - [Contest sources](#contest-sources)
 - [How reminders work](#how-reminders-work)
+- [Weekly availability](#weekly-availability)
 - [Notification providers](#notification-providers)
 - [Deployment](#deployment)
 - [Testing](#testing)
@@ -175,6 +176,17 @@ Calendar: each user has a private, rotatable **iCal feed** (`/api/calendar/feed/
 
 ---
 
+## Weekly availability
+
+**All contests → Weekly availability** hides every contest that is not completely inside the hours you have free. A weekday can have several windows. An end before the start is on the next day, an end of 00:00 is midnight, and windows that overlap or touch count as one. An empty time or the same time twice is an error, and that window is ignored until it is corrected. For 24 hours there is **All day**.
+
+- **The whole contest counts**, from start to end, and exact edges fit: 20:00 to 22:00 is inside a window of 20:00 to 22:00. A contest of several days needs days that are free all along.
+- **Timezone**: the windows are local times in the IANA timezone chosen next to them, even when the page shows times in another one.
+- **Clock changes**: a contest fits when, at every moment of it, a clock in that timezone shows a time inside the windows (`lib/availability.ts`). An hour that is *skipped* is never on the clock, so it needs no window, and a window inside it is not open at all that day. An hour that is *repeated* counts both times, so 01:00 to 02:00 is two real hours that night.
+- **Private**: the hours are kept in this browser (`localStorage`), separately for every account. They stay after signing out, and the panel says so next to **Reset availability**, but another account on the same device starts without them. **Reset availability** removes them, and so does deleting the account in this browser. They are not sent to the server and not part of the URL, shared links or analytics. If they cannot be read, because they are broken, from a newer version or in a timezone this browser does not know, the filter is off.
+
+---
+
 ## Notification providers
 
 ### Email
@@ -250,9 +262,9 @@ npm test                     # unit + integration (needs TEST_DATABASE_URL, a DB
 npm run build && npm run test:e2e
 ```
 
-- **Unit** (`tests/unit`): provider parsers against recorded response shapes (`tests/fixtures`, never loaded by the app), retry/backoff, timezone and DST handling, filters, calendar math, streaks, iCal output.
+- **Unit** (`tests/unit`): provider parsers against recorded response shapes (`tests/fixtures`, never loaded by the app), retry/backoff, timezone and DST handling, filters, weekly availability, calendar math, streaks, iCal output.
 - **Integration** (`tests/integration`, real Postgres): sync create/update/reschedule/cancel/failure/empty-response/lease; reminder reconcile, idempotency, overrides, exclusions; dispatch exactly-once under three concurrent workers, retry with backoff, permanent failure, skip after start, crash recovery without resend, reschedule during send.
-- **E2E** (`tests/e2e`, Playwright): landing, navigation, explorer filters/search, guest gating, register → settings → scheduled reminders → exclude → bookmark, calendar views and detail panel, Ctrl+K search, health, and no horizontal overflow on phones. Set `PW_CHROMIUM_PATH` to use a specific Chromium build.
+- **E2E** (`tests/e2e`, Playwright): landing, navigation, explorer filters/search, weekly availability with the keyboard only, guest gating, register → settings → scheduled reminders → exclude → bookmark, calendar views and detail panel, Ctrl+K search, health, and no horizontal overflow on phones. Set `PW_CHROMIUM_PATH` to use a specific Chromium build.
 
 ---
 

@@ -2,18 +2,21 @@ import { contestPhase, dayKey } from "@/lib/time";
 import { PLATFORMS, type ContestDTO, type ContestPhase, type PlatformId } from "@/types/contest";
 
 export type RangeFilter = "any" | "today" | "7d" | "30d";
+export type DurationFilter = "any" | "1h" | "2h" | "3h";
+export const MAX_DURATION_SECONDS: Record<Exclude<DurationFilter, "any">, number> = { "1h": 3600, "2h": 7200, "3h": 10800 };
 export type SortKey = "soonest" | "latest" | "platform";
 
 export interface ContestFilters {
   platforms: PlatformId[];
   phases: ContestPhase[];
   range: RangeFilter;
+  duration: DurationFilter;
   query: string;
   sort: SortKey;
   savedOnly?: boolean;
 }
 
-export const DEFAULT_FILTERS: ContestFilters = { platforms: [...PLATFORMS], phases: ["upcoming", "ongoing"], range: "any", query: "", sort: "soonest" };
+export const DEFAULT_FILTERS: ContestFilters = { platforms: [...PLATFORMS], phases: ["upcoming", "ongoing"], range: "any", duration: "any", query: "", sort: "soonest" };
 
 export function filterContests(list: ContestDTO[], f: ContestFilters, now: Date, tz: string): ContestDTO[] {
   const q = f.query.trim().toLowerCase();
@@ -21,6 +24,7 @@ export function filterContests(list: ContestDTO[], f: ContestFilters, now: Date,
   const horizon = f.range === "7d" ? 7 : f.range === "30d" ? 30 : null;
   const out = list.filter((c) => {
     if (!f.platforms.includes(c.platform)) return false;
+    if (f.duration !== "any" && c.durationSeconds > MAX_DURATION_SECONDS[f.duration]) return false;
     if (f.savedOnly && !c.bookmarked) return false;
     const phase = contestPhase(c.startTime, c.endTime, now);
     if (!f.phases.includes(phase)) return false;

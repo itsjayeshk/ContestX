@@ -1,8 +1,9 @@
 "use client";
 import { useState } from "react";
+import { forgetAvailability } from "@/hooks/use-availability";
 import { api } from "@/lib/api-client";
 
-export function DeleteForm({email}: {email:string}) {
+export function DeleteForm({accountId, email}: {accountId:string; email:string}) {
   const [error,setError] = useState("");
   const [busy,setBusy] = useState(false);
   return <form className="space-y-4" onSubmit={async e => {
@@ -13,6 +14,7 @@ export function DeleteForm({email}: {email:string}) {
     setError("");
     try {
       await api("/api/account", {method:"DELETE",json:{password,confirm:"DELETE"}});
+      forgetAvailability(accountId);
       location.replace("/login");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Please try again");
