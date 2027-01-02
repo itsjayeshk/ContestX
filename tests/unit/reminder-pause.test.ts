@@ -536,4 +536,77 @@ describe("pause window reconciliation and fake-channel dispatch", () => {
     await reconcileReminders(db, avail, { now });
     expect(reminders.filter((r) => r.userId === user.id && r.contestId === "next-week" && r.status === "PENDING")).toHaveLength(2);
   });
+
+  it("skips a retry whose actual send time falls inside a pause (09:59 due -> 10:01 retry during 10:00-11:00) without replaying it later", async () => {
+    const pausedUser = makeUser("u-paused", [60]);
+    const activeUser = makeUser("u-active", [60]);
+    pausedUser.reminderPreference.inAppEnabled = false;
+    activeUser.reminderPreference.inAppEnabled = false;
+    const contest = makeContest("edge", "2027-01-10T10:59:00Z"); // fires at 09:59:00Z
+    const { db, reminders, pauseWindows, deliveries } = createFakeDb([pausedUser, activeUser], [contest]);
+
+    pauseWindows.push({
+      id: "pw-10-11",
+      userId: pausedUser.id,
+      startsAt: new Date("2027-01-10T10:00:00Z"),
+      endsAt: new Date("2027-01-10T11:00:00Z"),
+      resumedAt: null,
+      createdAt: new Date("2027-01-10T09:00:00Z"),
+    });
+
+    await reconcileReminders(db, avail, { now: new Date("2027-01-10T09:00:00Z") });
+    const sentUsers: string[] = [];
+    const senders: Record<Channel, Sender> = {
+      EMAIL: async (ctx) => {
+        if (ctx.userId === pausedUser.id) {
+          return { ok: false, transient: true, error: "smtp timeout" };
+        }
+        sentUsers.push(ctx.userId);
+        return { ok: true, providerMessageId: "ok-1" };
+      },
+      PUSH: async () => ({ ok: true }),
+      IN_APP: async () => ({ ok: true }),
+    };
+
+    // Attempt 1 at 09:59:00Z: paused user fails transiently, active user receives email.
+    let now = new Date("2027-01-10T09:59:00Z");
+    const first = await dispatchDue(db, {
+      senders,
+      workerId: "w1",
+      appUrl: "http://localhost:3000",
+      retryBaseMs: 120_000,
+      now: () => now,
+    });
+    expect(first.retried).toBe(1);
+    expect(first.sent).toBe(1);
+    expect(sentUsers).toEqual([activeUser.id]);
+
+    // Retry fires at 10:01:00Z (inside 10:00-11:00 pause) -> terminally SKIPPED.
+    now = new Date("2027-01-10T10:01:00Z");
+    const second = await dispatchDue(db, {
+      senders,
+      workerId: "w1",
+      appUrl: "http://localhost:3000",
+      now: () => now,
+    });
+    expect(second.skipped).toBe(1);
+    expect(second.sent).toBe(0);
+    const pausedRow = reminders.find((r) => r.userId === pausedUser.id)!;
+    expect(pausedRow.status).toBe("SKIPPED");
+    expect(pausedRow.nextAttemptAt).toBeNull();
+    expect(deliveries.some((d) => d.reminderId === pausedRow.id && d.status === "SKIPPED")).toBe(true);
+
+    // After the pause ends (10:58:00Z, before contest start): never replayed or revived.
+    now = new Date("2027-01-10T10:58:00Z");
+    await reconcileReminders(db, avail, { now });
+    const third = await dispatchDue(db, {
+      senders,
+      workerId: "w1",
+      appUrl: "http://localhost:3000",
+      now: () => now,
+    });
+    expect(third.claimed).toBe(0);
+    expect(pausedRow.status).toBe("SKIPPED");
+    expect(sentUsers).toEqual([activeUser.id]);
+  });
 });
