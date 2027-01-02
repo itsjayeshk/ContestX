@@ -2,19 +2,179 @@ import type { ContestPhase } from "@/types/contest";
 
 export const DEFAULT_TIMEZONE = "Asia/Kolkata";
 
+const FORMATTER_CACHE_LIMIT = 128;
+const formatterCache = new Map<string, Intl.DateTimeFormat>();
+
+function cachedFormatter(locale: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const key = JSON.stringify([locale, options]);
+  const cached = formatterCache.get(key);
+  if (cached) {
+    formatterCache.delete(key);
+    formatterCache.set(key, cached);
+    return cached;
+  }
+  const formatter = new Intl.DateTimeFormat(locale, options);
+  formatterCache.set(key, formatter);
+  if (formatterCache.size > FORMATTER_CACHE_LIMIT) {
+    const oldest = formatterCache.keys().next().value;
+    if (oldest !== undefined) formatterCache.delete(oldest);
+  }
+  return formatter;
+}
+
+const TIMEZONE_LINKS: Record<string, string> = {
+  "Asia/Calcutta": "Asia/Kolkata",
+  "Asia/Katmandu": "Asia/Kathmandu",
+  "Europe/Kiev": "Europe/Kyiv",
+  "US/Eastern": "America/New_York",
+  "US/Central": "America/Chicago",
+  "US/Mountain": "America/Denver",
+  "US/Pacific": "America/Los_Angeles",
+  "US/Alaska": "America/Anchorage",
+  "US/Hawaii": "Pacific/Honolulu",
+  "US/Arizona": "America/Phoenix",
+  "Canada/Eastern": "America/Toronto",
+  "Canada/Pacific": "America/Vancouver",
+  "Brazil/East": "America/Sao_Paulo",
+  "Australia/NSW": "Australia/Sydney",
+  NZ: "Pacific/Auckland",
+  "Asia/Chongqing": "Asia/Shanghai",
+  "Asia/Chungking": "Asia/Shanghai",
+  "Asia/Saigon": "Asia/Ho_Chi_Minh",
+  "Asia/Rangoon": "Asia/Yangon",
+  "Etc/GMT": "UTC",
+  "Etc/UTC": "UTC",
+  GMT: "UTC",
+  UCT: "UTC",
+  "Etc/UCT": "UTC",
+  "Etc/Universal": "UTC",
+  Universal: "UTC",
+  Zulu: "UTC",
+  "Etc/Zulu": "UTC",
+};
+
+/** Normalize the known IANA links below when Intl preserves an input identifier. */
+export function normalizeTimezoneIdentifier(identifier: string): string {
+  return TIMEZONE_LINKS[identifier] ?? identifier;
+}
+
+/** Identity used only for equality checks, including known links. */
+export function timezoneIdentity(tz: string): string {
+  return normalizeTimezoneIdentifier(cachedFormatter("en-US", { timeZone: tz }).resolvedOptions().timeZone);
+}
+
+/** Return a runtime-supported ID, falling back to Intl's resolved ID for older ICU data. */
+export function runtimeTimezoneId(resolved: string, isSupported: (timezone: string) => boolean = isValidTimezone): string {
+  const normalized = normalizeTimezoneIdentifier(resolved);
+  return isSupported(normalized) ? normalized : resolved;
+}
+
+/** Canonical runtime ID suitable for formatting and persistence. */
+export function canonicalTimezoneId(tz: string): string {
+  const resolved = cachedFormatter("en-US", { timeZone: tz }).resolvedOptions().timeZone;
+  return runtimeTimezoneId(resolved);
+}
+
 export function isValidTimezone(tz: string): boolean {
   try {
-    new Intl.DateTimeFormat("en-US", { timeZone: tz });
+    cachedFormatter("en-US", { timeZone: tz });
     return true;
   } catch {
     return false;
   }
 }
 
-export function listTimezones(): string[] {
+const FALLBACK_TIMEZONES = [
+  "UTC",
+  "Asia/Kolkata",
+  "Asia/Kathmandu",
+  "Asia/Katmandu",
+  "Asia/Dubai",
+  "Asia/Tokyo",
+  "Asia/Shanghai",
+  "Asia/Singapore",
+  "Europe/London",
+  "Europe/Paris",
+  "Europe/Kyiv",
+  "Europe/Kiev",
+  "America/New_York",
+  "America/Chicago",
+  "America/Denver",
+  "America/Los_Angeles",
+  "America/St_Johns",
+  "America/Toronto",
+  "America/Sao_Paulo",
+  "Australia/Adelaide",
+  "Australia/Sydney",
+  "Pacific/Auckland",
+  "Pacific/Chatham",
+];
+
+export function listTimezones(
+  supportedValuesOf: ((key: string) => string[]) | null | undefined = (Intl as unknown as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf,
+): string[] {
   const intl = Intl as unknown as { supportedValuesOf?: (k: string) => string[] };
-  const zones = intl.supportedValuesOf?.("timeZone") ?? [DEFAULT_TIMEZONE, "UTC"];
+  let zones: string[] | undefined;
+  try {
+    zones = supportedValuesOf?.call(intl, "timeZone");
+  } catch {
+    zones = undefined;
+  }
+  zones ??= FALLBACK_TIMEZONES;
   return zones.includes("UTC") ? zones : ["UTC", ...zones];
+}
+
+export function comparisonTimezoneOptions(viewerTimezone: string, selectedZones: string[], candidates = listTimezones()): string[] {
+  const seen = new Set([timezoneIdentity(viewerTimezone), ...selectedZones.map(timezoneIdentity)]);
+  const options: string[] = [];
+  for (const candidate of candidates) {
+    if (!isValidTimezone(candidate)) continue;
+    const identity = timezoneIdentity(candidate);
+    if (seen.has(identity)) continue;
+    seen.add(identity);
+    const timezone = canonicalTimezoneId(candidate);
+    options.push(timezone);
+  }
+  return options;
+}
+
+/** Read saved comparison zones, ignoring stale, duplicate, and viewer-zone entries. */
+export function parseComparisonTimezones(value: string | null, viewerTimezone: string, limit = 3): string[] {
+  if (!value || limit <= 0) return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!Array.isArray(parsed)) return [];
+    const zones: string[] = [];
+    const seen = new Set([timezoneIdentity(viewerTimezone)]);
+    for (const zone of parsed) {
+      if (typeof zone !== "string" || !isValidTimezone(zone)) continue;
+      const identity = timezoneIdentity(zone);
+      if (seen.has(identity)) continue;
+      seen.add(identity);
+      zones.push(canonicalTimezoneId(zone));
+      if (zones.length >= limit) break;
+    }
+    return zones;
+  } catch {
+    return [];
+  }
+}
+
+export function loadComparisonTimezones(readValue: () => string | null, viewerTimezone: string, limit = 3): string[] {
+  try {
+    return parseComparisonTimezones(readValue(), viewerTimezone, limit);
+  } catch {
+    return [];
+  }
+}
+
+export function saveComparisonTimezones(writeValue: (value: string) => void, zones: string[]): boolean {
+  try {
+    writeValue(JSON.stringify(zones));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function contestPhase(start: Date | string, end: Date | string, now: Date = new Date()): ContestPhase {
@@ -65,7 +225,7 @@ export function formatCountdownShort(target: Date | string, now: Date = new Date
 }
 
 export function formatDateTime(d: Date | string, tz: string, opts: Intl.DateTimeFormatOptions = {}): string {
-  return new Intl.DateTimeFormat("en-IN", {
+  return cachedFormatter("en-IN", {
     timeZone: tz,
     weekday: "short",
     day: "numeric",
@@ -78,16 +238,16 @@ export function formatDateTime(d: Date | string, tz: string, opts: Intl.DateTime
 }
 
 export function formatTime(d: Date | string, tz: string): string {
-  return new Intl.DateTimeFormat("en-IN", { timeZone: tz, hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(d));
+  return cachedFormatter("en-IN", { timeZone: tz, hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(d));
 }
 
 export function formatDayLong(d: Date | string, tz: string): string {
-  return new Intl.DateTimeFormat("en-IN", { timeZone: tz, weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date(d));
+  return cachedFormatter("en-IN", { timeZone: tz, weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date(d));
 }
 
 /** Minutes the zone is ahead of UTC at a given instant (DST-aware). */
 export function zoneOffsetMinutes(tz: string, at: Date = new Date()): number {
-  const parts = new Intl.DateTimeFormat("en-US", {
+  const parts = cachedFormatter("en-US", {
     timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",
   }).formatToParts(at);
   const n = (t: string) => Number(parts.find((p) => p.type === t)?.value);
@@ -109,9 +269,17 @@ export function zoneLabel(tz: string, at: Date = new Date()): string {
   return `UTC${sign}${Math.floor(a / 60)}${a % 60 ? `:${String(a % 60).padStart(2, "0")}` : ""}`;
 }
 
+/** Numeric UTC offset for a timezone at a specific instant, including DST. */
+export function formatNumericOffset(tz: string, at: Date = new Date()): string {
+  const offset = zoneOffsetMinutes(tz, at);
+  const sign = offset < 0 ? "-" : "+";
+  const absolute = Math.abs(offset);
+  return `UTC${sign}${String(Math.floor(absolute / 60)).padStart(2, "0")}:${String(absolute % 60).padStart(2, "0")}`;
+}
+
 /** Calendar-day key (YYYY-MM-DD) of an instant in a timezone. Handles DST because Intl does. */
 export function dayKey(d: Date | string, tz: string): string {
-  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(d));
+  const parts = cachedFormatter("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(d));
   const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
   return `${get("year")}-${get("month")}-${get("day")}`;
 }
@@ -132,7 +300,7 @@ export function relativeAgo(d: Date | string | null, now: Date = new Date()): st
 }
 
 export function greeting(tz: string, now: Date = new Date()): string {
-  const h = Number(new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", hour12: false }).format(now)) % 24;
+  const h = Number(cachedFormatter("en-US", { timeZone: tz, hour: "numeric", hour12: false }).format(now)) % 24;
   if (h < 5) return "Still up";
   if (h < 12) return "Good morning";
   if (h < 17) return "Good afternoon";
