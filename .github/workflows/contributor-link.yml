@@ -5,6 +5,7 @@ on:
   issue_comment:
     types: [created]
 permissions:
+  id-token: write
   pull-requests: read
   statuses: write
 concurrency:
@@ -24,7 +25,6 @@ jobs:
       - name: Check current PR author and report on the head commit
         env:
           GH_TOKEN: ${{ github.token }}
-          CHECK_SECRET: ${{ secrets.CONTRIBUTOR_CHECK_SECRET }}
           PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
         shell: bash
         run: |
@@ -47,7 +47,10 @@ jobs:
           ids=$(authors)
           [[ "$ids" != '[]' ]] || exit 0
           status pending "Checking all PR authors on this commit"
-          if ! result=$(curl -fsS --max-time 70 --retry 1 -H "Authorization: Bearer $CHECK_SECRET" \
+          token=$(curl -fsS --max-time 15 -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=contestx-contributor-check" | jq -er '.value')
+          echo "::add-mask::$token"
+          if ! result=$(curl -fsS --max-time 70 --retry 1 -H "Authorization: Bearer $token" \
             -H 'Content-Type: application/json' --data "$ids" "$site/api/contributors/check"); then
             status error "Verification unavailable. Retry with /contestx-check."
             exit 1

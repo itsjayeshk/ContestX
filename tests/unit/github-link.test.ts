@@ -11,6 +11,10 @@ vi.mock("@/lib/auth/session", () => ({ getCurrentUser: async () => ({ id: "membe
 vi.mock("@/lib/auth/password", () => ({ hashPassword: async () => "hashed" }));
 import { POST } from "@/app/api/account/github/route";
 import { POST as check } from "@/app/api/contributors/check/route";
+import { trustedWorkflow, verifyWorkflow } from "@/lib/workflow-identity";
+vi.mock("@/lib/workflow-identity", async (original) => ({
+  ...(await original<typeof import("@/lib/workflow-identity")>()), verifyWorkflow: vi.fn(),
+}));
 import { createUser } from "@/lib/users";
 
 afterEach(() => {
@@ -38,15 +42,22 @@ describe("contributor identity", () => {
     expect(verifiedOwner({ ...gist, public: false }, hashProof("proof"))).toBeNull();
     expect(verifiedOwner({ ...gist, files: { "contestx.txt": { content: "proof", truncated: true } } }, hashProof("proof"))).toBeNull();
   });
-  const secret = "local-test-only-".repeat(3);
-  const request = (ids: string[], key = secret) => new Request("https://example.test/api/contributors/check", {
+  it("restricts signed claims to this repository and the trusted main workflow", () => {
+    const claims = {
+      repository_id: "1433094818", repository: "itsjayeshk/ContestX",
+      workflow_ref: "itsjayeshk/ContestX/.github/workflows/contributor-link.yml@refs/heads/main",
+      ref: "refs/heads/main", event_name: "pull_request_target",
+    };
+    expect(trustedWorkflow(claims)).toBe(true);
+    expect(trustedWorkflow({ ...claims, event_name: "issue_comment" })).toBe(true);
+    for (const key of Object.keys(claims)) expect(trustedWorkflow({ ...claims, [key]: "other" })).toBe(false);
+  });
+  const request = (ids: string[], key = "test") => new Request("https://example.test/api/contributors/check", {
     method: "POST", headers: { authorization: "Bearer " + key }, body: JSON.stringify(ids),
   });
   it("rejects untrusted checks before looking up any user", async () => {
-    vi.stubEnv("CONTRIBUTOR_CHECK_SECRET", "");
-    expect((await check(request(["1"]))).status).toBe(503);
-    vi.stubEnv("CONTRIBUTOR_CHECK_SECRET", secret);
-    expect((await check(request(["1"], "x".repeat(secret.length)))).status).toBe(401);
+    vi.mocked(verifyWorkflow).mockResolvedValueOnce(false).mockResolvedValue(true);
+    expect((await check(request(["1"]))).status).toBe(401);
     expect((await check(request([]))).status).toBe(400);
     expect((await check(request(["bad"]))).status).toBe(400);
     expect(mock.count).not.toHaveBeenCalled();
@@ -75,7 +86,7 @@ describe("contributor identity", () => {
     expect((await verify()).status).toBe(409);
   });
   it("requires every distinct author on a shared SHA to have a link", async () => {
-    vi.stubEnv("CONTRIBUTOR_CHECK_SECRET", secret);
+    vi.mocked(verifyWorkflow).mockResolvedValue(true);
     mock.count.mockResolvedValueOnce(1).mockResolvedValueOnce(2);
     const ids = ["1234", "1234", "999"];
     expect(await (await check(request(ids))).json()).toEqual({ linked: false });

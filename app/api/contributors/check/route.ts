@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { timingSafeEqual } from "node:crypto";
+import { verifyWorkflow } from "@/lib/workflow-identity";
 import { z } from "zod";
 
 export const dynamic = "force-dynamic";
@@ -8,11 +8,7 @@ export const dynamic = "force-dynamic";
 export async function POST(req: Request) {
   const answer = (linked: boolean, status = 200) =>
     Response.json({ linked }, { status, headers: { "Cache-Control": "no-store" } });
-  const secret = process.env.CONTRIBUTOR_CHECK_SECRET;
-  if (!secret || secret.length < 32) return answer(false, 503);
-  const expected = Buffer.from("Bearer " + secret);
-  const given = Buffer.from(req.headers.get("authorization") ?? "");
-  if (expected.length !== given.length || !timingSafeEqual(expected, given)) return answer(false, 401);
+  if (!(await verifyWorkflow(req.headers.get("authorization")))) return answer(false, 401);
   const parsed = z.array(z.string().regex(/^[1-9]\d{0,18}$/)).min(1).max(1000).safeParse(await req.json().catch(() => null));
   if (!parsed.success) return answer(false, 400);
   const ids = [...new Set(parsed.data)];
