@@ -8,7 +8,7 @@ export function trustedWorkflow(claims: JWTPayload) {
     claims.repository === "itsjayeshk/ContestX" &&
     claims.workflow_ref === "itsjayeshk/ContestX/.github/workflows/contributor-link.yml@refs/heads/main" &&
     claims.ref === "refs/heads/main" &&
-    (claims.event_name === "pull_request_target" || claims.event_name === "issue_comment");
+    (claims.event_name === "workflow_run" || claims.event_name === "issue_comment");
 }
 
 export async function verifyWorkflow(header: string | null) {

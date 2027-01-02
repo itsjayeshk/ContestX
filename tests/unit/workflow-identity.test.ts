@@ -16,7 +16,7 @@ it("requires a fresh GitHub signature for the exact ContestX audience", async ()
     "Bearer " + await new SignJWT({
       repository_id: "1433094818", repository: "itsjayeshk/ContestX",
       workflow_ref: "itsjayeshk/ContestX/.github/workflows/contributor-link.yml@refs/heads/main",
-      ref: "refs/heads/main", event_name: "pull_request_target",
+      ref: "refs/heads/main", event_name: "workflow_run",
     }).setProtectedHeader({ alg: "RS256" }).setIssuedAt().setExpirationTime(expires)
       .setIssuer("https://token.actions.githubusercontent.com").setAudience(audience).sign(pair.privateKey);
   expect(await verifyWorkflow(null)).toBe(false);
