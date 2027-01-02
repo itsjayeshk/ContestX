@@ -1,15 +1,18 @@
 "use client";
-import { Download, LayoutGrid, List, SearchX } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { Download, LayoutGrid, List, SearchX, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useContests } from "@/components/providers/contests-provider";
 import { Segmented } from "@/components/ui/chip";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty";
 import { useNow } from "@/hooks/use-now";
+import { COMPARISON_LIMIT, setCompared } from "@/lib/contest-comparison";
 import { contestsToCsv } from "@/lib/contests-csv";
 import { DEFAULT_FILTERS, filterContests, type ContestFilters } from "@/lib/filter-contests";
 import { readFilters, serializeFilters } from "@/lib/contest-filter-params";
+import type { ContestDTO } from "@/types/contest";
 import { ContestCard, ContestRow } from "./contest-card";
+import { ContestComparison } from "./contest-comparison";
 import { ContestFiltersBar } from "./contest-filters";
 
 const PAGE = 24;
@@ -35,6 +38,46 @@ export function ContestExplorer({ initialParams }: { initialParams: Record<strin
   const [filters, setFilters] = useState<ContestFilters>(() => readFilters(new URLSearchParams(initialParams)));
   const [view, setView] = useState<"list" | "grid">(initialParams.view === "grid" ? "grid" : "list");
   const [limit, setLimit] = useState(PAGE);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const summary = useRef<HTMLHeadingElement>(null);
+
+  // Resolve against the provider data, even when filters hide a selection.
+  const selected = selectedIds.flatMap((id) => contests.find((c) => c.id === id && !c.cancelled) ?? []);
+  if (selected.length !== selectedIds.length) {
+    setSelectedIds(selected.map((c) => c.id));
+  }
+  const full = selected.length >= COMPARISON_LIMIT;
+
+  function removeSelection(id: string) {
+    setSelectedIds((ids) => setCompared(ids, id, false));
+    summary.current?.focus();
+  }
+
+  function comparisonToggle(contest: ContestDTO) {
+    if (contest.cancelled) return null;
+    const checked = selectedIds.includes(contest.id);
+    return (
+      <label className="inline-flex min-h-8 w-fit cursor-pointer items-center gap-2 text-[13px] text-ink-2 has-disabled:cursor-not-allowed has-disabled:text-fog-2">
+        <input
+          type="checkbox"
+          className="size-4 scroll-my-20 accent-violet"
+          checked={checked}
+          disabled={full && !checked}
+          aria-describedby="comparison-limit"
+          onChange={(event) => {
+            const input = event.currentTarget;
+            const next = input.checked;
+            setSelectedIds((ids) => setCompared(ids, contest.id, next));
+            // The panel above the results can grow or shrink by several rows.
+            requestAnimationFrame(() => {
+              if (document.activeElement === input) input.scrollIntoView({ block: "nearest" });
+            });
+          }}
+        />
+        Compare<span className="sr-only"> {contest.name}</span>
+      </label>
+    );
+  }
 
   useEffect(() => writeFilters(filters, view), [filters, view]);
   useEffect(() => setLimit(PAGE), [filters]);
@@ -63,6 +106,39 @@ export function ContestExplorer({ initialParams }: { initialParams: Record<strin
         />
       </div>
 
+      <section aria-label="Contest comparison" className="panel space-y-2 px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 ref={summary} tabIndex={-1} className="heading text-sm" aria-live="polite">
+            Compare contests · {selected.length} of {COMPARISON_LIMIT} selected
+          </h2>
+          {selected.length > 0 && (
+            <Button variant="secondary" size="sm" onClick={() => {
+              setSelectedIds([]);
+              summary.current?.focus();
+            }}>
+              Clear all
+            </Button>
+          )}
+        </div>
+        <p id="comparison-limit" className="text-[13px] text-fog">
+          {full ? "Remove a contest to select another." : selected.length === 2 ? "You can add one more contest." : "Select two or three different contests to compare."}
+        </p>
+        {selected.length === 1 && (
+          <button
+            type="button"
+            className="inline-flex min-h-9 max-w-full items-center gap-2 rounded-full border border-violet/50 bg-violet/15 px-3 text-left text-[13px] text-ink"
+            aria-label={`Remove ${selected[0].name} from comparison`}
+            onClick={() => removeSelection(selected[0].id)}
+          >
+            <span className="min-w-0 break-words">{selected[0].name}</span>
+            <X aria-hidden className="size-4 shrink-0" />
+          </button>
+        )}
+        {selected.length >= 2 && (
+          <ContestComparison contests={selected} timezone={timezone} onRemove={removeSelection} />
+        )}
+      </section>
+
       {results.length === 0 ? (
         <EmptyState icon={<SearchX />} title={contests.length === 0 ? "No contests yet" : "Nothing matches these filters"}>
           {contests.length === 0 ? (
@@ -79,13 +155,13 @@ export function ContestExplorer({ initialParams }: { initialParams: Record<strin
       ) : view === "grid" ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {shown.map((c) => (
-            <ContestCard key={c.id} contest={c} />
+            <ContestCard key={c.id} contest={c} comparison={comparisonToggle(c)} />
           ))}
         </div>
       ) : (
         <ul className="panel divide-y divide-line overflow-hidden" aria-label="Contests">
           {shown.map((c) => (
-            <ContestRow key={c.id} contest={c} />
+            <ContestRow key={c.id} contest={c} comparison={comparisonToggle(c)} />
           ))}
         </ul>
       )}
