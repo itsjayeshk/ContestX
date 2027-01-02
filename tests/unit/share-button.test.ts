@@ -120,6 +120,7 @@ describe("ShareButton", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Dismiss share URL" }));
     expect(screen.queryByRole("textbox", { name: "Share ContestX URL" })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Share ContestX" }));
   });
 
   it("shows a selectable URL input when clipboard.writeText rejects", async () => {

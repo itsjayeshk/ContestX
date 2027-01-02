@@ -24,6 +24,7 @@ export function ShareButton() {
   const [busy, setBusy] = useState(false);
   const [fallbackUrl, setFallbackUrl] = useState<string | null>(null);
   const busyRef = useRef(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const hintId = useId();
 
@@ -80,6 +81,7 @@ export function ShareButton() {
   return (
     <div className="flex flex-col gap-2 sm:items-end">
       <Button
+        ref={triggerRef}
         type="button"
         variant="ghost"
         size="sm"
@@ -111,7 +113,10 @@ export function ShareButton() {
               variant="ghost"
               size="icon"
               aria-label="Dismiss share URL"
-              onClick={() => setFallbackUrl(null)}
+              onClick={() => {
+                setFallbackUrl(null);
+                triggerRef.current?.focus();
+              }}
               className="size-8 shrink-0 text-fog hover:text-ink"
             >
               <X className="size-3.5" aria-hidden="true" />

@@ -178,8 +178,12 @@ test.describe("Share ContestX footer button", () => {
     await expect(page.getByText(/Select and copy the URL manually/i)).toBeVisible();
     await expect(page.getByText("Link copied to clipboard")).toHaveCount(0);
 
-    await page.getByRole("button", { name: "Dismiss share URL" }).click();
+    await expect(input).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Dismiss share URL" })).toBeFocused();
+    await page.keyboard.press("Enter");
     await expect(input).toHaveCount(0);
+    await expect(page.getByRole("contentinfo").getByRole("button", { name: "Share ContestX" })).toBeFocused();
   });
 
   test("activates with Enter and Space keys", async ({ page }) => {
