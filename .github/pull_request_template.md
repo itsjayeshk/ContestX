@@ -2,6 +2,8 @@
 
 Link related issues and note any setup or migration steps.
 
+Before merge, [link your GitHub account](https://github.com/itsjayeshk/ContestX/blob/main/CONTRIBUTING.md#link-github-for-the-merge-check). If needed, post `/contestx-check` as a separate comment.
+
 ## Verification
 
 List the commands and devices tested. Include screenshots for UI changes and describe any checks still needed.
