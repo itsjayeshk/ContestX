@@ -1,0 +1,52 @@
+name: Contributor account
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+  issue_comment:
+    types: [created]
+permissions:
+  pull-requests: read
+  statuses: write
+concurrency:
+  group: contributor-link-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: >-
+      github.repository == 'itsjayeshk/ContestX' &&
+      (github.event_name == 'pull_request_target' ||
+       (github.event.issue.pull_request && github.event.comment.body == '/contestx-check' &&
+        (github.event.comment.user.id == github.event.issue.user.id || github.event.comment.author_association == 'OWNER')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      # Trusted base workflow only. Never fetch, check out or run PR code here.
+      - name: Check current PR author and report on the head commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")
+          [[ "$(jq -r .state <<<"$pr")" == open ]] || exit 0
+          sha=$(jq -r .head.sha <<<"$pr")
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          site=https://contestx.onrender.com
+          status() {
+            gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$sha" \
+              -f context='ContestX / linked account' -f state="$1" -f description="$2" \
+              -f target_url="$site/settings#github" --silent
+          }
+          status pending "Checking the PR author's ContestX link"
+          if ! result=$(curl -fsS --max-time 70 --retry 1 "$site/api/contributors/check?pr=$PR_NUMBER&sha=$sha"); then
+            status error "Verification unavailable. Retry with /contestx-check."
+            exit 1
+          fi
+          if jq -e '.linked == true' <<<"$result" >/dev/null; then
+            status success "PR author linked a ContestX account"
+          else
+            status failure "Link GitHub in ContestX Settings, then comment /contestx-check"
+            exit 1
+          fi

@@ -24,6 +24,10 @@ test("landing page answers 'what is next and when'", async ({ page }) => {
 });
 
 test("protected pages redirect before loading data and public support pages work", async ({ page }) => {
+  for (const path of ["/api/notifications", "/api/contests", "/api/contests/e2e-sample/ics"]) {
+    expect((await page.request.get(path)).status()).toBe(401);
+  }
+  expect((await page.request.post("/api/account/github", { data: { action: "start" } })).status()).toBe(401);
   for (const path of ["/", "/dashboard", "/contests", "/calendar", "/analytics", "/reminders", "/settings", "/admin"]) {
     await page.goto(path);
     await expect(page).toHaveURL("/login?next=" + encodeURIComponent(path));

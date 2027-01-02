@@ -54,7 +54,7 @@ npm run sync:once
 # CODECHEF    SUCCESS  fetched=9 new=9 ...
 ```
 
-Make yourself an admin by putting your email in `ADMIN_EMAILS` before registering, or run `npm run db:seed` afterwards.
+Registration creates regular users only. Verify ownership of each existing account before listing it in `ADMIN_EMAILS` and running `npm run db:seed` manually.
 
 **Sample data (development only).** `npm run db:seed:sample` inserts a handful of contests named "Sample …". They are stored with `isSample = true`, carry a *Sample data* badge everywhere in the UI, are excluded from calendar feeds and analytics, and the script refuses to run when `NODE_ENV=production`. Remove them with `npm run db:seed:sample -- --remove`.
 
