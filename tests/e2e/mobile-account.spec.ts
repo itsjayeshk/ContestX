@@ -45,18 +45,29 @@ test("bundled Android UI isolates guest saves and routes account and phone actio
   await page.route("https://contestx.invalid/**",route=>{
     const file=new URL(route.request().url()).pathname.slice(1);
     if(file==="feed0")return route.fulfill({json:feed});
-    if(!/^(index.html|style.css|app.js|schedule.js|extra.js)$/.test(file))return route.abort();
+    if(!/^(index.html|style.css|app.js|schedule.js|extra.js|bookmark-sync\.js)$/.test(file))return route.abort();
     return route.fulfill({path:path.resolve("android/app/src/main/assets",file)});
   });
   await page.addInitScript((feed)=>{
-    let signed=false, saved=false;
+    let signed=false, saved=false, state="{}";
+    const reply=(n:number,response:unknown)=>setTimeout(()=>Reflect.get(window,"bookmarkResult")(n,response),1);
     Object.assign(window,{Device:{
       allowed:()=>true, plan:()=>true,
       account:(page:string)=>{if(page==="login")signed=true;document.title=page},
-      member:(n:number,id:string,on:boolean)=>{
-        if(id)saved=on;
-        const data=id?{ok:true,bookmarked:saved}:signed?{viewer:"Jay",contests:[{...feed.contests[0],bookmarked:saved}]}:{};
-        setTimeout(()=>Reflect.get(window,"memberResult")(n,data),1);
+      hasSession:()=>signed,
+      bookmarkState:()=>state,
+      saveBookmarkState:(account:string,json:string)=>{
+        if(!signed||account!=="test-member")return false;
+        state=json;
+        return true;
+      },
+      bookmarkFetch:(n:number)=>reply(n,signed?{status:200,data:{
+        accountId:"test-member",bookmarks:[{...feed.contests[0],bookmarked:saved,version:0}]
+      }}:{status:401}),
+      bookmarkApply:(n:number,id:string,on:boolean,account:string,version:number)=>{
+        if(!signed||account!=="test-member"||id!==feed.contests[0].id)return reply(n,{status:403});
+        saved=on;
+        reply(n,{status:200,data:{bookmarked:saved,version:version+1}});
       },
       send:(_:string,calendar:boolean)=>{document.title=calendar?"event":"share"}
     }});
@@ -87,13 +98,15 @@ test("bundled Android UI isolates guest saves and routes account and phone actio
   await page.getByText("Sign in",{exact:true}).click();
   await expect(page).toHaveTitle("login");
   await page.evaluate(()=>Reflect.get(window,"resumeApp")());
-  await expect(page.getByText("Jay",{exact:true})).toBeVisible();
+  await expect(page.getByText("Member",{exact:true})).toBeVisible();
   expect(await page.evaluate(()=>document.body.scrollWidth)).toBeLessThanOrEqual(360);
   await page.locator('[data-tab="Schedule"]').click();
   await expect(bookmark).toHaveAttribute("aria-pressed","false");
   await bookmark.click();
   await expect(bookmark).toHaveAttribute("aria-pressed","true");
-  expect(await page.evaluate(()=>JSON.stringify(localStorage))).not.toContain("Jay");
+  await page.locator('[data-tab="Account"]').click();
+  await expect(page.getByText(/Signed in · 1 saved · 0 pending/)).toBeVisible();
+  expect(await page.evaluate(()=>JSON.stringify(localStorage))).not.toContain("test-member");
 });
 
 test("bundled Android UI clears a query without losing its platform filter or focus", async ({page}) => {
@@ -111,10 +124,10 @@ test("bundled Android UI clears a query without losing its platform filter or fo
   await page.route("https://contestx.invalid/**",route=>{
     const file=new URL(route.request().url()).pathname.slice(1);
     if(file==="feed0")return route.fulfill({json:feed});
-    if(!/^(index.html|style.css|app.js|schedule.js|extra.js)$/.test(file))return route.abort();
+    if(!/^(index.html|style.css|app.js|schedule.js|extra.js|bookmark-sync\.js)$/.test(file))return route.abort();
     return route.fulfill({path:path.resolve("android/app/src/main/assets",file)});
   });
-  await page.addInitScript(()=>Object.assign(window,{Device:{allowed:()=>true,plan:()=>true}}));
+  await page.addInitScript(()=>Object.assign(window,{Device:{allowed:()=>true,plan:()=>true,hasSession:()=>false,bookmarkFetch:(n:number)=>setTimeout(()=>Reflect.get(window,"bookmarkResult")(n,{status:401}),1)}}));
   await page.goto("https://contestx.invalid/index.html");
   await expect(page.locator("#status")).toContainText("Updated");
   const search=page.getByRole("searchbox",{name:"Search contests"});
