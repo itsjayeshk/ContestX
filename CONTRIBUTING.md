@@ -8,6 +8,15 @@ You can read the code and open a PR without a ContestX account. Before merge, si
 
 The website stores your numeric GitHub ID and reports link status publicly for open PRs. It does not publish your email. Comment `/contestx-check` on your PR after linking. Local development and automated tests should use isolated test accounts.
 
+The check runs when GitHub requests or finishes CI for your PR. If CI needs approval or your branch has conflicts, you can still request the check with the comment below.
+
+### If the linked account check fails
+
+- **Link GitHub** means at least one author of an open PR with this exact commit still needs to link. Use the GitHub account that opened your PR. Never post your verification code in the PR.
+- **Verification unavailable** means the service could not complete the check. Wait a minute and retry. You do not need to create another account.
+- To retry, post `/contestx-check` as the entire text of a new PR conversation comment. The PR author or repository owner can do this. No new commit is needed.
+- If the code expired, generate a fresh code in Settings and update the public Gist before verifying. Delete the Gist after success.
+
 ## Pick a task
 
 Search [open issues](https://github.com/itsjayeshk/ContestX/issues) before starting. For a large change, open a feature request to discuss the behavior first. Small fixes can go straight to a pull request. Good first contributions include adding a provider fixture, improving a keyboard interaction or clarifying the setup guide.
