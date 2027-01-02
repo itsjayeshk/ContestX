@@ -42,8 +42,9 @@ test("timezone comparison supports keyboard use, persistence and responsive scre
     const row = dialog.getByRole("article", { name: label + " contest times" });
     const countBeforeAdd = await dialog.getByRole("article").count();
     await addZone.focus();
+    // Typeahead selects the option. Enter here opens Chromium's native picker
+    // and consumes the next Tab instead of moving focus to Add timezone.
     await addZone.pressSequentially(label);
-    await addZone.press("Enter");
     await expect(addZone).toHaveValue(choice.value);
     await expect(row).toHaveCount(0);
     await expect(addZone).toBeFocused();
