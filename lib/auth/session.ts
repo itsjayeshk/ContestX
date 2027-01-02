@@ -46,6 +46,6 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
     where: { id: hashToken(token) },
     include: { user: { select: { id: true, email: true, name: true, role: true, timezone: true } } },
   });
-  if (!session || session.expiresAt < new Date()) return null;
+  if (!session || session.expiresAt <= new Date()) return null;
   return session.user;
 });
