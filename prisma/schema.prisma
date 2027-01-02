@@ -64,6 +64,9 @@ enum SyncStatus {
 
 model User {
   id               String   @id @default(cuid())
+  githubId         String?  @unique
+  githubChallenge  String?
+  githubExpiresAt  DateTime?
   email            String   @unique
   passwordHash     String
   name             String?

@@ -2,6 +2,12 @@
 
 ContestX tracks programming contests. Contributions to the Android app, website, providers, accessibility, tests and documentation are welcome.
 
+## Link GitHub for the merge check
+
+You can read the code and open a PR without a ContestX account. Before merge, sign in at [ContestX Settings](https://contestx.onrender.com/settings#github) and select **Link GitHub account**. Publish only your own code in a public GitHub Gist named `contestx.txt`, paste its URL in Settings and verify within ten minutes. Delete the Gist after verification. Never share a password, cookie or access token.
+
+The website stores your numeric GitHub ID and reports link status publicly for open PRs. It does not publish your email. Comment `/contestx-check` on your PR after linking. Local development and automated tests should use isolated test accounts.
+
 ## Pick a task
 
 Search [open issues](https://github.com/itsjayeshk/ContestX/issues) before starting. For a large change, open a feature request to discuss the behavior first. Small fixes can go straight to a pull request. Good first contributions include adding a provider fixture, improving a keyboard interaction or clarifying the setup guide.

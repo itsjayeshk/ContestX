@@ -1,0 +1,67 @@
+name: Contributor account
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review, closed]
+  issue_comment:
+    types: [created]
+permissions:
+  id-token: write
+  pull-requests: read
+  statuses: write
+concurrency:
+  group: contributor-link-${{ github.event.pull_request.head.sha || github.event.issue.number }}
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: >-
+      github.repository == 'itsjayeshk/ContestX' &&
+      (github.event_name == 'pull_request_target' ||
+       (github.event.issue.pull_request && github.event.comment.body == '/contestx-check' &&
+        (github.event.comment.user.id == github.event.issue.user.id || github.event.comment.author_association == 'OWNER')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      # Trusted base workflow only. Never fetch, check out or run PR code here.
+      - name: Check current PR author and report on the head commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")
+          sha=$(jq -r .head.sha <<<"$pr")
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          site=https://contestx.onrender.com
+          status() {
+            gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$sha" \
+              -f context='ContestX / linked account' -f state="$1" -f description="$2" \
+              -f target_url="$site/settings#github" --silent
+          }
+          # A commit status is shared by every PR pointing at the same SHA.
+          authors() {
+            gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" |
+              jq -c --arg sha "$sha" '[.[][] | select(.head.sha == $sha) | .user.id | tostring] | unique'
+          }
+          ids=$(authors)
+          [[ "$ids" != '[]' ]] || exit 0
+          status pending "Checking all PR authors on this commit"
+          token=$(curl -fsS --max-time 15 -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=contestx-contributor-check" | jq -er '.value')
+          echo "::add-mask::$token"
+          if ! result=$(curl -fsS --max-time 70 --retry 1 -H "Authorization: Bearer $token" \
+            -H 'Content-Type: application/json' --data "$ids" "$site/api/contributors/check"); then
+            status error "Verification unavailable. Retry with /contestx-check."
+            exit 1
+          fi
+          if [[ "$ids" != "$(authors)" ]]; then
+            status error "PR authors changed. Retry with /contestx-check."
+            exit 1
+          fi
+          if jq -e '.linked == true' <<<"$result" >/dev/null; then
+            status success "All PR authors on this commit linked a ContestX account"
+          else
+            status failure "Link GitHub in ContestX Settings, then comment /contestx-check"
+            exit 1
+          fi
