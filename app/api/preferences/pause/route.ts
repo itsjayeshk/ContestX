@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { HttpError, parseBody, requireUser, route } from "@/lib/http";
 import { channelAvailability } from "@/lib/notify";
 import { validatePauseRange } from "@/lib/reminders/pause";
+import { resumePauseWindows } from "@/lib/reminders/pause-service";
 import { reconcileReminders } from "@/lib/reminders/reconcile";
 import { pauseRemindersSchema } from "@/lib/validation";
 
@@ -42,27 +43,31 @@ export const POST = route(async (req) => {
 
 /**
  * Resume reminders early by setting `resumedAt` instead of deleting the pause row.
- * Active windows clamp to `[startsAt, now)` so alerts already missed before `now` stay
- * suppressed; future unstarted windows clamp to `[startsAt, startsAt)` (empty).
+ * - With `?id=<windowId>`: clamps only that specific open pause window (preserving all others).
+ * - Without `?id`: clamps only currently active windows `[startsAt, now)` so alerts already
+ *   missed before `now` stay suppressed while unrelated future scheduled pauses stay untouched.
  */
-export const DELETE = route(async () => {
+export const DELETE = route(async (req) => {
   const user = await requireUser();
   const now = new Date();
+  const rawId = new URL(req.url).searchParams.get("id");
+  const windowId = rawId === null ? undefined : rawId.trim();
+  if (windowId !== undefined && (!windowId || windowId.length > 100)) {
+    throw new HttpError(400, "Invalid pause window id");
+  }
 
-  const openWindows = await prisma.reminderPauseWindow.findMany({
-    where: { userId: user.id, resumedAt: null, endsAt: { gt: now } },
-    select: { id: true, startsAt: true },
-  });
-
-  for (const w of openWindows) {
-    const clampedEnd = w.startsAt.getTime() > now.getTime() ? w.startsAt : now;
-    await prisma.reminderPauseWindow.update({
-      where: { id: w.id },
-      data: { resumedAt: clampedEnd },
-    });
+  const result = await resumePauseWindows(prisma, user.id, now, windowId);
+  if (result.notFound) {
+    throw new HttpError(404, "Pause window not found");
   }
 
   const reconcile = await reconcileReminders(prisma, channelAvailability(), { now, userIds: [user.id] });
   const pending = await prisma.scheduledReminder.count({ where: { userId: user.id, status: "PENDING" } });
-  return NextResponse.json({ ok: true, resumedCount: openWindows.length, reconcile, pending });
+  return NextResponse.json({
+    ok: true,
+    resumedCount: result.resumedCount,
+    updatedIds: result.updatedIds,
+    reconcile,
+    pending,
+  });
 });

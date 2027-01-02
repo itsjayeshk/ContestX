@@ -49,6 +49,30 @@ export function getUpcomingPauseWindows<T extends PauseWindowLike>(windows: read
     .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
 }
 
+/**
+ * Determine which open pause windows should be clamped when resuming/canceling at `now`.
+ * - With `windowId`: targets only that specific open window (preserving all other windows).
+ * - Without `windowId`: targets only windows currently active at `now` (`startsAt <= now < effectiveEnd`),
+ *   preserving unrelated future windows.
+ */
+export function selectPauseWindowsToResume<T extends PauseWindowLike & { id: string }>(
+  windows: readonly T[],
+  now: Date,
+  windowId?: string,
+): { window: T; clampedEnd: Date }[] {
+  const t = now.getTime();
+  return windows
+    .filter((w) => {
+      if (w.resumedAt !== null || w.endsAt.getTime() <= t) return false;
+      if (windowId !== undefined) return w.id === windowId;
+      return w.startsAt.getTime() <= t && effectivePauseEnd(w).getTime() > t;
+    })
+    .map((w) => ({
+      window: w,
+      clampedEnd: w.startsAt.getTime() > t ? w.startsAt : now,
+    }));
+}
+
 /** Validate a UTC pause range; returns an error message or null when valid. */
 export function validatePauseRange(startsAt: Date, endsAt: Date): string | null {
   if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime())) {
@@ -60,12 +84,38 @@ export function validatePauseRange(startsAt: Date, endsAt: Date): string | null 
   return null;
 }
 
+const LOCAL_DATETIME_RE = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(?::\d{2})?$/;
+
+/** Error thrown when a wall-clock local date/time is invalid or skipped by a spring DST transition. */
+export class InvalidLocalDateTimeError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "InvalidLocalDateTimeError";
+  }
+}
+
 /**
  * Convert a wall-clock `YYYY-MM-DDTHH:mm` value interpreted in `timezone` into a UTC Date.
- * Uses `date-fns-tz` so DST offsets are resolved for the target date rather than today.
+ * Uses `date-fns-tz` so DST offsets are resolved for the target date, and rejects nonexistent
+ * local times skipped by a spring DST jump (where round-tripping yields a different wall clock).
  */
 export function parseLocalDateTimeInTimezone(value: string, timezone: string): Date {
-  return fromZonedTime(value, timezone);
+  const match = LOCAL_DATETIME_RE.exec(value.trim());
+  if (!match) {
+    throw new InvalidLocalDateTimeError("Enter a valid date and time");
+  }
+  const normalized = match[1];
+  const parsed = fromZonedTime(value.trim(), timezone);
+  if (Number.isNaN(parsed.getTime())) {
+    throw new InvalidLocalDateTimeError("Enter a valid date and time");
+  }
+  if (formatLocalDateTimeInput(parsed, timezone) !== normalized) {
+    const display = normalized.replace("T", " ");
+    throw new InvalidLocalDateTimeError(
+      `${display} does not exist in ${timezone} due to a daylight saving time change. Choose a time before or after the jump.`,
+    );
+  }
+  return parsed;
 }
 
 /** Format a UTC instant as `YYYY-MM-DDTHH:mm` in `timezone` for `<input type="datetime-local">`. */

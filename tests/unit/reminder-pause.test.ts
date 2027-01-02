@@ -1,14 +1,17 @@
 import { describe, expect, it } from "vitest";
 import type { Channel, PrismaClient } from "@/generated/prisma/client";
 import {
+  InvalidLocalDateTimeError,
   effectivePauseEnd,
   findActivePauseWindow,
   getUpcomingPauseWindows,
   isInPauseWindow,
   parseLocalDateTimeInTimezone,
+  selectPauseWindowsToResume,
   validatePauseRange,
   type PauseWindowLike,
 } from "@/lib/reminders/pause";
+import { resumePauseWindows } from "@/lib/reminders/pause-service";
 import { dispatchDue } from "@/lib/reminders/dispatch";
 import { reconcileReminders } from "@/lib/reminders/reconcile";
 import type { Sender } from "@/lib/notify/types";
@@ -95,8 +98,31 @@ function createFakeDb(users: FakeUser[], contests: FakeContest[]) {
           })),
     },
     reminderPauseWindow: {
-      findMany: async ({ where }: { where: { userId: string } }) =>
-        pauseWindows.filter((w) => w.userId === where.userId),
+      findMany: async ({
+        where,
+      }: {
+        where: {
+          userId: string;
+          id?: string;
+          resumedAt?: null;
+          startsAt?: { lte?: Date };
+          endsAt?: { gt?: Date };
+        };
+      }) =>
+        pauseWindows.filter((w) => {
+          if (w.userId !== where.userId) return false;
+          if (where.id !== undefined && w.id !== where.id) return false;
+          if (where.resumedAt === null && w.resumedAt !== null) return false;
+          if (where.startsAt?.lte && w.startsAt.getTime() > where.startsAt.lte.getTime()) return false;
+          if (where.endsAt?.gt && w.endsAt.getTime() <= where.endsAt.gt.getTime()) return false;
+          return true;
+        }),
+      update: async ({ where, data }: { where: { id: string }; data: { resumedAt?: Date | null } }) => {
+        const row = pauseWindows.find((w) => w.id === where.id);
+        if (!row) throw new Error(`PauseWindow ${where.id} not found`);
+        Object.assign(row, data);
+        return row;
+      },
       create: ({ data }: { data: { userId: string; startsAt: Date; endsAt: Date; resumedAt?: Date | null } }) => {
         const row: FakePauseWindow = {
           id: `pw-${seq++}`,
@@ -262,10 +288,47 @@ describe("pause window helpers and DST conversion", () => {
     expect(validatePauseRange(w.endsAt, w.startsAt)).toMatch(/after start time/);
   });
 
-  it("converts wall-clock times accurately across US DST transitions", () => {
+  it("converts wall-clock times accurately across US DST transitions and rejects nonexistent spring-gap times", () => {
     // Winter (EST, UTC-5) vs summer (EDT, UTC-4) in America/New_York
     expect(parseLocalDateTimeInTimezone("2027-01-15T09:00", "America/New_York").toISOString()).toBe("2027-01-15T14:00:00.000Z");
     expect(parseLocalDateTimeInTimezone("2027-07-15T09:00", "America/New_York").toISOString()).toBe("2027-07-15T13:00:00.000Z");
+
+    // Adjacent valid times on spring-forward day (2027-03-14: 01:59 EST -> 03:00 EDT)
+    expect(parseLocalDateTimeInTimezone("2027-03-14T01:59", "America/New_York").toISOString()).toBe("2027-03-14T06:59:00.000Z");
+    expect(parseLocalDateTimeInTimezone("2027-03-14T03:00", "America/New_York").toISOString()).toBe("2027-03-14T07:00:00.000Z");
+
+    // Nonexistent local times skipped during spring DST jump must be rejected instead of silently shifted
+    expect(() => parseLocalDateTimeInTimezone("2027-03-14T02:30", "America/New_York")).toThrow(InvalidLocalDateTimeError);
+    expect(() => parseLocalDateTimeInTimezone("2027-03-14T02:30", "America/New_York")).toThrow(/does not exist in America\/New_York/);
+    expect(() => parseLocalDateTimeInTimezone("2027-03-28T01:30", "Europe/London")).toThrow(InvalidLocalDateTimeError);
+
+    // Ambiguous fall-back time (2027-11-07T01:30 in America/New_York) still exists and is accepted
+    expect(() => parseLocalDateTimeInTimezone("2027-11-07T01:30", "America/New_York")).not.toThrow();
+
+    // Malformed local datetime strings are rejected
+    expect(() => parseLocalDateTimeInTimezone("not-a-date", "UTC")).toThrow(InvalidLocalDateTimeError);
+  });
+
+  it("scopes resume selection to active windows or a targeted window ID", () => {
+    const now = new Date("2027-01-10T10:30:00Z");
+    const active = {
+      id: "pw-today",
+      startsAt: new Date("2027-01-10T10:00:00Z"),
+      endsAt: new Date("2027-01-10T18:00:00Z"),
+      resumedAt: null,
+    };
+    const nextWeek = {
+      id: "pw-next-week",
+      startsAt: new Date("2027-01-17T00:00:00Z"),
+      endsAt: new Date("2027-01-18T00:00:00Z"),
+      resumedAt: null,
+    };
+    expect(selectPauseWindowsToResume([active, nextWeek], now).map((t) => ({ id: t.window.id, end: t.clampedEnd.toISOString() }))).toEqual([
+      { id: "pw-today", end: "2027-01-10T10:30:00.000Z" },
+    ]);
+    expect(selectPauseWindowsToResume([active, nextWeek], now, "pw-next-week").map((t) => ({ id: t.window.id, end: t.clampedEnd.toISOString() }))).toEqual([
+      { id: "pw-next-week", end: "2027-01-17T00:00:00.000Z" },
+    ]);
   });
 });
 
@@ -397,5 +460,80 @@ describe("pause window reconciliation and fake-channel dispatch", () => {
     expect(sent.some((s) => s.reminderId === "r-retry-u1")).toBe(false);
     // Multi-user isolation: u2 still received its alerts!
     expect(sent.some((s) => s.userId === otherUser.id)).toBe(true);
+  });
+
+  it("preserves next week's scheduled pause when resuming today's active pause, and cancels only the selected window ID", async () => {
+    const user = makeUser("u1", [60]);
+    const otherUser = makeUser("u2", [60]);
+    const betweenContest = makeContest("between", "2027-01-12T13:00:00Z"); // fires 12:00Z (after today's resume)
+    const nextWeekContest = makeContest("next-week", "2027-01-17T13:00:00Z"); // fires 12:00Z (inside next week's pause)
+    const { db, reminders, pauseWindows } = createFakeDb([user, otherUser], [betweenContest, nextWeekContest]);
+
+    pauseWindows.push(
+      {
+        id: "pw-today",
+        userId: user.id,
+        startsAt: new Date("2027-01-10T10:00:00Z"),
+        endsAt: new Date("2027-01-10T18:00:00Z"),
+        resumedAt: null,
+        createdAt: new Date("2027-01-10T09:50:00Z"),
+      },
+      {
+        id: "pw-next-week",
+        userId: user.id,
+        startsAt: new Date("2027-01-17T00:00:00Z"),
+        endsAt: new Date("2027-01-18T00:00:00Z"),
+        resumedAt: null,
+        createdAt: new Date("2027-01-10T09:55:00Z"),
+      },
+      {
+        id: "pw-later",
+        userId: user.id,
+        startsAt: new Date("2027-01-24T00:00:00Z"),
+        endsAt: new Date("2027-01-25T00:00:00Z"),
+        resumedAt: null,
+        createdAt: new Date("2027-01-10T09:56:00Z"),
+      },
+      {
+        id: "pw-other-user",
+        userId: otherUser.id,
+        startsAt: new Date("2027-01-10T10:00:00Z"),
+        endsAt: new Date("2027-01-10T18:00:00Z"),
+        resumedAt: null,
+        createdAt: new Date("2027-01-10T09:57:00Z"),
+      },
+    );
+
+    const now = new Date("2027-01-10T10:30:00Z");
+
+    // Step 1: Resume now (no windowId) clamps only today's active pause
+    const resumeRes = await resumePauseWindows(db, user.id, now);
+    expect(resumeRes).toEqual({ resumedCount: 1, updatedIds: ["pw-today"], notFound: false });
+    expect(pauseWindows.find((w) => w.id === "pw-today")!.resumedAt?.toISOString()).toBe("2027-01-10T10:30:00.000Z");
+    expect(pauseWindows.find((w) => w.id === "pw-next-week")!.resumedAt).toBeNull();
+    expect(pauseWindows.find((w) => w.id === "pw-later")!.resumedAt).toBeNull();
+    expect(pauseWindows.find((w) => w.id === "pw-other-user")!.resumedAt).toBeNull();
+
+    // Reconcile schedules alerts after today's resume while keeping next week's contest suppressed
+    await reconcileReminders(db, avail, { now });
+    expect(reminders.filter((r) => r.userId === user.id && r.contestId === "between" && r.status === "PENDING")).toHaveLength(2);
+    expect(reminders.filter((r) => r.userId === user.id && r.contestId === "next-week")).toHaveLength(0);
+
+    // Step 2: Targeted cancel of another user's window or missing ID returns notFound
+    expect(await resumePauseWindows(db, user.id, now, "pw-other-user")).toEqual({
+      resumedCount: 0,
+      updatedIds: [],
+      notFound: true,
+    });
+
+    // Step 3: Targeted cancel of next week's window clamps only pw-next-week to its start
+    const cancelRes = await resumePauseWindows(db, user.id, now, "pw-next-week");
+    expect(cancelRes).toEqual({ resumedCount: 1, updatedIds: ["pw-next-week"], notFound: false });
+    expect(pauseWindows.find((w) => w.id === "pw-next-week")!.resumedAt?.toISOString()).toBe("2027-01-17T00:00:00.000Z");
+    expect(pauseWindows.find((w) => w.id === "pw-later")!.resumedAt).toBeNull();
+
+    // Reconcile now schedules next week's contest for u1
+    await reconcileReminders(db, avail, { now });
+    expect(reminders.filter((r) => r.userId === user.id && r.contestId === "next-week" && r.status === "PENDING")).toHaveLength(2);
   });
 });

@@ -35,6 +35,7 @@ export function PauseReminders({ timezone, activeWindow, upcomingWindows, nowIso
   const [startsInput, setStartsInput] = useState(() => formatLocalDateTimeInput(initialStart, timezone));
   const [endsInput, setEndsInput] = useState(() => formatLocalDateTimeInput(initialEnd, timezone));
   const [error, setError] = useState<string | null>(null);
+  const [pendingAction, setPendingAction] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   const handlePause = (e: React.FormEvent) => {
@@ -43,14 +44,22 @@ export function PauseReminders({ timezone, activeWindow, upcomingWindows, nowIso
       setError("Pick both a start and end time");
       return;
     }
-    const startsAt = parseLocalDateTimeInTimezone(startsInput, timezone);
-    const endsAt = parseLocalDateTimeInTimezone(endsInput, timezone);
+    let startsAt: Date;
+    let endsAt: Date;
+    try {
+      startsAt = parseLocalDateTimeInTimezone(startsInput, timezone);
+      endsAt = parseLocalDateTimeInTimezone(endsInput, timezone);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Enter valid start and end times");
+      return;
+    }
     const invalid = validatePauseRange(startsAt, endsAt);
     if (invalid) {
       setError(invalid);
       return;
     }
     setError(null);
+    setPendingAction("schedule");
     startTransition(async () => {
       try {
         await api("/api/preferences/pause", {
@@ -63,21 +72,50 @@ export function PauseReminders({ timezone, activeWindow, upcomingWindows, nowIso
         router.refresh();
       } catch (err) {
         setError(err instanceof Error ? err.message : "Could not pause reminders");
+      } finally {
+        setPendingAction(null);
       }
     });
   };
 
   const handleResume = () => {
     setError(null);
+    setPendingAction("resume");
     startTransition(async () => {
       try {
         const res = await api<{ pending: number }>("/api/preferences/pause", { method: "DELETE" });
+        const upcomingNote =
+          upcomingWindows.length > 0
+            ? ` ${upcomingWindows.length} upcoming pause${upcomingWindows.length === 1 ? "" : "s"} kept.`
+            : "";
         toast.success("Reminders resumed", {
-          description: `Missed alerts will not be replayed. ${res.pending} upcoming reminder${res.pending === 1 ? "" : "s"} active.`,
+          description: `Missed alerts will not be replayed.${upcomingNote} ${res.pending} upcoming reminder${res.pending === 1 ? "" : "s"} active.`,
         });
         router.refresh();
       } catch (err) {
         setError(err instanceof Error ? err.message : "Could not resume reminders");
+      } finally {
+        setPendingAction(null);
+      }
+    });
+  };
+
+  const handleCancelWindow = (windowId: string) => {
+    setError(null);
+    setPendingAction(windowId);
+    startTransition(async () => {
+      try {
+        const res = await api<{ pending: number }>(`/api/preferences/pause?id=${encodeURIComponent(windowId)}`, {
+          method: "DELETE",
+        });
+        toast.success("Scheduled pause cancelled", {
+          description: `${res.pending} upcoming reminder${res.pending === 1 ? "" : "s"} active.`,
+        });
+        router.refresh();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Could not cancel scheduled pause");
+      } finally {
+        setPendingAction(null);
       }
     });
   };
@@ -113,7 +151,7 @@ export function PauseReminders({ timezone, activeWindow, upcomingWindows, nowIso
               </div>
             </div>
             <Button type="button" variant="secondary" size="sm" onClick={handleResume} disabled={pending} className="shrink-0">
-              {pending ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
+              {pending && pendingAction === "resume" ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
               Resume now
             </Button>
           </div>
@@ -122,20 +160,25 @@ export function PauseReminders({ timezone, activeWindow, upcomingWindows, nowIso
         {upcomingWindows.length > 0 && (
           <div className="flex flex-col gap-2 rounded-[10px] border border-line p-4">
             <p className="text-sm font-medium text-ink">Upcoming pause{upcomingWindows.length === 1 ? "" : "s"}</p>
-            <ul className="flex flex-col gap-1.5 text-[13px] text-fog">
+            <ul className="flex flex-col gap-2 text-[13px] text-fog">
               {upcomingWindows.map((w) => (
-                <li key={w.id}>
-                  {formatReadable(w.startsAt, timezone)} &ndash; {formatReadable(w.endsAt, timezone)}
+                <li key={w.id} className="flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    {formatReadable(w.startsAt, timezone)} &ndash; {formatReadable(w.endsAt, timezone)}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => handleCancelWindow(w.id)}
+                    disabled={pending}
+                  >
+                    {pending && pendingAction === w.id && <Loader2 className="size-3.5 animate-spin" />}
+                    Cancel
+                  </Button>
                 </li>
               ))}
             </ul>
-            {!activeWindow && (
-              <div className="pt-1">
-                <Button type="button" variant="ghost" size="sm" onClick={handleResume} disabled={pending}>
-                  Cancel upcoming pause{upcomingWindows.length === 1 ? "" : "s"}
-                </Button>
-              </div>
-            )}
           </div>
         )}
 
@@ -166,7 +209,7 @@ export function PauseReminders({ timezone, activeWindow, upcomingWindows, nowIso
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-xs text-fog">Half-open range: alerts at or after the end time fire normally.</p>
             <Button type="submit" disabled={pending}>
-              {pending && <Loader2 className="size-3.5 animate-spin" />}
+              {pending && pendingAction === "schedule" && <Loader2 className="size-3.5 animate-spin" />}
               Schedule pause
             </Button>
           </div>
