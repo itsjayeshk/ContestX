@@ -31,8 +31,10 @@ export function ScheduleChange({ contest }: { contest: ContestDTO }) {
   );
 }
 
+type ContestItemProps = { contest: ContestDTO; comparison: React.ReactNode };
+
 /** Grid card. */
-export function ContestCard({ contest }: { contest: ContestDTO }) {
+export function ContestCard({ contest, comparison }: ContestItemProps) {
   const { timezone } = useContests();
   const meta = [contest.division, contest.kind].filter(Boolean).join(", ");
   return (
@@ -67,21 +69,24 @@ export function ContestCard({ contest }: { contest: ContestDTO }) {
         </div>
       </dl>
       <ScheduleChange contest={contest} />
+      {comparison}
       <div className="mt-auto flex items-center justify-between gap-1 border-t border-line pt-3">
         <ReminderControl contest={contest} compact />
         <div className="flex items-center gap-0.5">
-          <CalendarMenu contest={contest} compact />
+          {!contest.cancelled && <CalendarMenu contest={contest} compact />}
           <PosterButton contest={contest} compact />
           <BookmarkButton contest={contest} />
-          <a
-            href={contest.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex h-9 items-center gap-1 rounded-[var(--radius-control)] px-3 text-[13px] text-ink-2 hover:bg-white/[0.05] hover:text-ink"
-            aria-label={`Open ${contest.name} on ${platformName(contest.platform)}`}
-          >
-            Open <ArrowUpRight className="size-3.5" />
-          </a>
+          {!contest.cancelled && (
+            <a
+              href={contest.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-9 items-center gap-1 rounded-[var(--radius-control)] px-3 text-[13px] text-ink-2 hover:bg-white/[0.05] hover:text-ink"
+              aria-label={`Open ${contest.name} on ${platformName(contest.platform)}`}
+            >
+              Open <ArrowUpRight className="size-3.5" />
+            </a>
+          )}
         </div>
       </div>
     </article>
@@ -89,20 +94,25 @@ export function ContestCard({ contest }: { contest: ContestDTO }) {
 }
 
 /** Dense list row for the chronological view; collapses to a card layout on small screens. */
-export function ContestRow({ contest }: { contest: ContestDTO }) {
+export function ContestRow({ contest, comparison }: ContestItemProps) {
   const { timezone } = useContests();
   return (
     <li className={cn("grid grid-cols-[auto_1fr_auto] items-center gap-x-4 gap-y-2 px-4 py-3.5 transition-colors hover:bg-white/[0.02] md:grid-cols-[auto_minmax(0,1fr)_11rem_6rem_8rem_auto]", contest.cancelled && "opacity-60")}>
       <PlatformMark platform={contest.platform} />
       <div className="min-w-0">
-        <a href={contest.url} target="_blank" rel="noopener noreferrer" className={cn("line-clamp-2 font-medium text-ink hover:text-violet-soft md:line-clamp-1", contest.cancelled && "line-through")}>
-          {contest.name}
-        </a>
+        {contest.cancelled ? (
+          <span className="line-clamp-2 font-medium text-ink line-through md:line-clamp-1">{contest.name}</span>
+        ) : (
+          <a href={contest.url} target="_blank" rel="noopener noreferrer" className="line-clamp-2 font-medium text-ink hover:text-violet-soft md:line-clamp-1">
+            {contest.name}
+          </a>
+        )}
         <p className="flex items-center gap-2 text-[13px] text-fog">
           <span className="truncate">{[platformName(contest.platform), contest.division, contest.kind].filter(Boolean).join(", ")}</span>
           {contest.isSample && <SampleBadge />}
         </p>
         <ScheduleChange contest={contest} />
+        {comparison}
       </div>
       <div className="col-span-3 col-start-2 row-start-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] md:col-span-1 md:col-start-auto md:row-start-auto md:contents">
         <span className="num text-ink-2">{formatDateTime(contest.startTime, timezone)}</span>
@@ -112,8 +122,8 @@ export function ContestRow({ contest }: { contest: ContestDTO }) {
       <div className="col-start-3 row-start-1 flex items-center justify-end gap-0.5 md:col-start-auto md:row-start-auto">
         <StatusPill contest={contest} className="mr-1 hidden lg:inline-flex" />
         <ReminderControl contest={contest} compact />
-        <CalendarMenu contest={contest} compact />
-          <PosterButton contest={contest} compact />
+        {!contest.cancelled && <CalendarMenu contest={contest} compact />}
+        <PosterButton contest={contest} compact />
         <BookmarkButton contest={contest} />
       </div>
     </li>
