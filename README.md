@@ -57,6 +57,15 @@ npm run sync:once
 
 Registration creates regular users only. Verify ownership of each existing account before listing it in `ADMIN_EMAILS` and running `npm run db:seed` manually.
 
+### Contributor account check
+
+1. Deploy migration `20270102_contributor_link` with `npm run db:migrate` before starting the updated app. User links are initially empty. Existing roles and passwords are unchanged.
+2. After deployment, follow [the contributor steps](CONTRIBUTING.md#link-github-for-the-merge-check). A public Gist proves ownership once. The server stores the numeric GitHub ID and clears the temporary challenge after verification. Deleting the ContestX account removes this link.
+3. GitHub Actions authenticates with a short-lived OIDC token. The server accepts only the contributor workflow on main in this repository. No shared secret is required. The trusted workflow uses its built-in GitHub token to identify all authors of open PRs sharing a commit and checks their numeric IDs together. It never checks out contributor code. If self-hosting, update the repository and origin in the workflow and the matching identity claims in lib/workflow-identity.ts.
+4. On an existing PR, the owner or author can comment `/contestx-check`. Confirm the status appears on its current commit. In GitHub Settings → Rules → Rulesets, require the status `ContestX / linked account` from GitHub Actions for main. Enable only after the endpoint is live and the check has run. This rule is separate from the CI tests.
+
+The status describes the author when the check ran. Recheck after an account deletion or identity change. It does not grant repository access or replace code review.
+
 **Sample data (development only).** `npm run db:seed:sample` inserts a handful of contests named "Sample …". They are stored with `isSample = true`, carry a *Sample data* badge everywhere in the UI, are excluded from calendar feeds and analytics, and the script refuses to run when `NODE_ENV=production`. Remove them with `npm run db:seed:sample -- --remove`.
 
 ### Useful commands

@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import { emailConfigured, env, pushConfigured } from "@/lib/env";
 import { findActivePauseWindow, getUpcomingPauseWindows } from "@/lib/reminders/pause";
 import { getViewer } from "@/lib/viewer";
+import { GitHubLink } from "@/components/settings/github-link";
 
 export const metadata: Metadata = { title: "Settings" };
 export const dynamic = "force-dynamic";
@@ -60,6 +61,7 @@ export default async function SettingsPage() {
         upcomingWindows={upcomingPauses.map(toDTO)}
         nowIso={now.toISOString()}
       />
+      <GitHubLink initiallyLinked={!!full.githubId} />
       <CalendarFeed initialUrl={`${e.APP_URL.replace(/\/$/, "")}/api/calendar/feed/${full.calendarToken}.ics`} />
       <AccountSettings initial={{ name: full.name, email: full.email, timezone: full.timezone, codeforcesHandle: full.codeforcesHandle, leetcodeHandle: full.leetcodeHandle }} />
       <a className="my-8 text-sm text-red-400 underline" href="/delete-account">Delete my account</a>
