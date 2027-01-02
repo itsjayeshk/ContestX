@@ -1,4 +1,6 @@
 import { signIn } from "./member";
+// Share this worker's read-only account instead of spending another sign-up slot.
+import "./timezone-comparison";
 import { readFile } from "node:fs/promises";
 import { PLATFORMS } from "../../types/contest";
 import { expect, test, type Locator, type Page } from "@playwright/test";

@@ -19,6 +19,7 @@ import { PLATFORM_META, platformName } from "@/lib/platforms";
 import { dayKey, formatDateTime, formatDuration, formatTime, zoneLabel } from "@/lib/time";
 import { cn } from "@/lib/cn";
 import { PLATFORMS, type ContestDTO, type PlatformId } from "@/types/contest";
+import { TimezoneComparison } from "@/components/calendar/timezone-comparison";
 
 type View = "month" | "week" | "agenda";
 type DayFocus = { jumpKey: string | null; focusDay: (node: HTMLElement | null) => void };
@@ -425,6 +426,7 @@ function ContestPanel({ contest, onClose }: { contest: ContestDTO | null; onClos
                   <dd className="text-ink-2">{reminderSummary(c)}</dd>
                 </div>
               </dl>
+              <TimezoneComparison contest={c} viewerTimezone={timezone} />
               <div className="flex flex-wrap items-center gap-2 border-t border-line pt-5">
                 <ReminderControl contest={c} />
                 <CalendarMenu contest={c} />
