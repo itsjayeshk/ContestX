@@ -21,7 +21,7 @@ On the first run this creates a new upload key and a password encrypted with Win
 
 ## Behavior
 
-- Schedule refresh runs on launch, on demand, and while the app is active. Guest saves and phone alarms stay on the device. Account → Sign in or Create account opens the same first-party pages as the website in a separate WebView without the Android bridge. Return with the App button. Use the dashboard profile menu to sign out. Account → Delete account requires password confirmation.
+- Schedule refresh runs on launch, on demand, and while the app is active. Guest saves and phone alarms stay on the device. Account â†’ Sign in or Create account opens the same first-party pages as the website in a separate WebView without the Android bridge. Return with the App button. Use the dashboard profile menu to sign out. Account â†’ Delete account requires password confirmation.
 - A successful account refresh uses the current session to synchronize server-backed bookmarks. Guest saves are never automatically uploaded. Offline or after sign-out the phone shows guest saves again. Direct-only rounds need to appear on the server before they can be saved to an account.
 - Overlapping saved rounds show a warning. Share opens the Android chooser. Add to calendar opens an editable calendar event without requesting calendar access.
 - Account screens need a connection. Web push depends on browser support and is separate from local Android alarms. Use account settings for email, in-app notifications, platforms and multiple reminder offsets.
@@ -55,4 +55,4 @@ Use an isolated staging server with HTTPS and a test database. Apply migrations,
 6. Repeat with a web edit to the same contest while Android is offline. Reconnect and verify the web value wins. Also test a deleted contest and a request interrupted after submission.
 7. Repeat with a second account and with an expired session. Verify no pending edits appear or are submitted to the other account. Guest saves should remain separate.
 
-Run the local state tests with `node --test android/bookmark-sync.test.mjs android/schedule.test.mjs`. Run the database tests against the isolated migrated test database with `npm run test:integration -- tests/integration/bookmark-revision.test.ts`.
+Run the Android state and runtime tests with `npm run test:android`. These include simulated restart, account switching and session expiry through the bundled UI and a mock native bridge. A device or emulator is still needed for the walkthrough above. Run the database tests against the isolated migrated test database with `npm run test:integration -- tests/integration/bookmark-revision.test.ts`.
