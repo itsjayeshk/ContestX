@@ -19,10 +19,10 @@ test("bundled Android calendar jumps to the local today and restores its contest
   await page.route("https://contestx.invalid/**",route=>{
     const file=new URL(route.request().url()).pathname.slice(1);
     if(file==="feed0")return route.fulfill({json:feed});
-    if(!/^(index.html|style.css|app.js|schedule.js|extra.js)$/.test(file))return route.abort();
+    if(!/^(index.html|style.css|app.js|schedule.js|extra.js|bookmark-sync\.js)$/.test(file))return route.abort();
     return route.fulfill({path:path.resolve("android/app/src/main/assets",file)});
   });
-  await page.addInitScript(()=>Object.assign(window,{Device:{allowed:()=>true,plan:()=>true}}));
+  await page.addInitScript(()=>Object.assign(window,{Device:{allowed:()=>true,plan:()=>true,hasSession:()=>false,bookmarkFetch:(n:number)=>setTimeout(()=>Reflect.get(window,"bookmarkResult")(n,{status:401}),1)}}));
   await page.goto("https://contestx.invalid/index.html");
   await expect(page.locator("#status")).toContainText("Updated");
 
