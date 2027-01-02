@@ -1,4 +1,5 @@
 import type { Channel, PrismaClient } from "@/generated/prisma/client";
+import { isInPauseWindow } from "@/lib/reminders/pause";
 import { ALLOWED_OFFSETS } from "@/types/contest";
 
 /** Reminders whose fire time passed more than this long ago are not created (no stale "24h" alerts). */
@@ -49,6 +50,9 @@ export async function reconcileReminders(
     select: {
       id: true,
       reminderPreference: true,
+      pauseWindows: {
+        select: { startsAt: true, endsAt: true, resumedAt: true },
+      },
       bookmarks: { where: { contestId: { in: contestIds } }, select: { contestId: true } },
       contestPreferences: { where: { contestId: { in: contestIds } } },
       _count: { select: { pushSubscriptions: true } },
@@ -65,6 +69,7 @@ export async function reconcileReminders(
     }
     const bookmarked = new Set(user.bookmarks.map((b) => b.contestId));
     const cprefs = new Map(user.contestPreferences.map((p) => [p.contestId, p]));
+    const pauseWindows = user.pauseWindows ?? [];
 
     const desired: Desired[] = [];
     if (pref && channels.length) {
@@ -76,6 +81,7 @@ export async function reconcileReminders(
         const offsets = sanitizeOffsets(cp?.hasOverride ? cp.offsetsOverride : pref.offsetsMinutes);
         for (const offsetMinutes of offsets) {
           const fireAt = new Date(c.startTime.getTime() - offsetMinutes * 60_000);
+          if (isInPauseWindow(fireAt, pauseWindows)) continue;
           for (const channel of channels) {
             // Keep scheduled emails through brief outages without replaying old alerts.
             const grace = channel === "EMAIL" ? 10 * 60_000 : CREATE_GRACE_MS;
@@ -93,7 +99,21 @@ export async function reconcileReminders(
     const desiredKeys = new Set(desired.map(keyOf));
     const existingByKey = new Map(existing.map((e) => [keyOf(e), e]));
 
-    const toCancel = existing.filter((e) => e.status === "PENDING" && !desiredKeys.has(keyOf(e))).map((e) => e.id);
+    const pendingNotDesired = existing.filter((e) => e.status === "PENDING" && !desiredKeys.has(keyOf(e)));
+    // Only finalize pause-suppressed rows as SKIPPED once their fire time has arrived;
+    // future paused rows stay CANCELLED so early resume before fireAt can still revive them.
+    const toSkipPaused = pendingNotDesired
+      .filter((e) => e.fireAt.getTime() <= now.getTime() && isInPauseWindow(e.fireAt, pauseWindows))
+      .map((e) => e.id);
+    const toSkipSet = new Set(toSkipPaused);
+    const toCancel = pendingNotDesired.filter((e) => !toSkipSet.has(e.id)).map((e) => e.id);
+    if (toSkipPaused.length) {
+      const r = await db.scheduledReminder.updateMany({
+        where: { id: { in: toSkipPaused }, status: "PENDING" },
+        data: { status: "SKIPPED", lastError: "Skipped: reminder fell inside pause window" },
+      });
+      totals.cancelled += r.count;
+    }
     if (toCancel.length) {
       const r = await db.scheduledReminder.updateMany({
         where: { id: { in: toCancel }, status: "PENDING" },

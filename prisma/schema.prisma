@@ -78,6 +78,7 @@ model User {
 
   sessions           Session[]
   reminderPreference ReminderPreference?
+  pauseWindows       ReminderPauseWindow[]
   bookmarks          ContestBookmark[]
   contestPreferences UserContestPreference[]
   scheduledReminders ScheduledReminder[]
@@ -163,6 +164,22 @@ model ReminderPreference {
   updatedAt      DateTime      @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model ReminderPauseWindow {
+  id        String    @id @default(cuid())
+  userId    String
+  startsAt  DateTime
+  endsAt    DateTime
+  // Set on early resume (or to startsAt when cancelling a future pause).
+  // Kept append-only in this PR so delayed retries and grace-window checks
+  // still see prior windows even after another pause is scheduled immediately.
+  resumedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, endsAt])
 }
 
 model UserContestPreference {
