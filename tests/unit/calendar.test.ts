@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, contestDayKeys, minutesIntoDay, monthGrid, shiftMonth, startOfWeek, weekdayOf } from "@/lib/calendar";
+import { addDays, contestDayKeys, minutesIntoDay, monthGrid, parseJumpDate, shiftMonth, startOfWeek, weekdayOf } from "@/lib/calendar";
 
 describe("calendar math", () => {
   it("builds a Monday-first 6-week month grid", () => {
@@ -31,6 +31,19 @@ describe("calendar math", () => {
     expect(ordinary.filter((day) => day.key === "2027-02-29")).toHaveLength(0);
     expect(leap.filter((day) => day.inMonth)).toHaveLength(29);
     expect(ordinary.filter((day) => day.inMonth)).toHaveLength(28);
+  });
+  it("validates jump dates as calendar keys rather than timestamps", () => {
+    expect(parseJumpDate("2028-02-29")).toBe("2028-02-29");
+    expect(parseJumpDate(" 2026-12-31 ")).toBe("2026-12-31");
+    expect(parseJumpDate("2027-01-01")).toBe("2027-01-01");
+    expect(parseJumpDate("0096-02-29")).toBe("0096-02-29");
+    expect(addDays("0099-12-31", 1)).toBe("0100-01-01");
+    for (const invalid of ["", "2027-02-29", "2028-02-30", "2028-04-31", "2028-13-01", "2028-01-00", "2028-1-1", "2028-02-29T00:00:00Z", "0000-01-01"]) {
+      expect(parseJumpDate(invalid)).toBeNull();
+    }
+    // A round starts on December 31 UTC, but on January 1 in the calendar.
+    const [local] = contestDayKeys("2026-12-31T20:00:00Z", "2026-12-31T21:00:00Z", "Asia/Kolkata");
+    expect(parseJumpDate("2027-01-01")).toBe(local);
   });
   it("places times and multi-day contests in the viewer's timezone", () => {
     expect(minutesIntoDay("2026-10-26T14:35:00Z", "Asia/Kolkata")).toBe(20 * 60 + 5);
